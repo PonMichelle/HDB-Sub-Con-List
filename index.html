@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-11-27a</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-11-27b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2257,7 +2257,7 @@ function render(){
           <div class="cfoot">
             <button class="btn" onclick="openEdit(${r.id})">Edit</button>
             <button class="btn" onclick="openDuplicate(${r.id})" title="Copy this subcontractor's details into a new record under a different trade">⧉ Duplicate</button>
-            <button class="btn" onclick="copyToOtherApp(${r.id})" title="Copy this subcontractor, with all its contact details, into the ${OTHER_NAME} as a new entry there (nothing here or there is changed)">➜ To ${OTHER_NAME}</button>
+            <button class="btn" onclick="copyToOtherApp(${r.id})" title="Copy this subcontractor, with all its contact details, into the ${OTHER_NAME} as a new entry there (nothing here or there is changed)">➜ ${OTHER_PFX==='prv'?'Private':'HDB'}</button>
             <button class="btn" style="color:var(--red)" onclick="delRec(${r.id})">Remove</button>
           </div>
           ${siblingTradesHtml(r)}
