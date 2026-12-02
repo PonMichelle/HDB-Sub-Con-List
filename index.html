@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-11-27b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-02b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3613,19 +3613,54 @@ function mailNameKnown(contact,name){
   return !toks.length||toks.every(t=>have.indexOf(t)>=0);
 }
 // Singapore numbers (8 digits starting 3/6/8/9) from the signature area of the reply (never from the quoted older mail, never fax lines)
-function mailSigPhones(body){
+function mailSigInfo(body,marks){
   const own=[];
   for(const l of String(body||'').replace(/\r/g,'').split('\n')){
     if(/^\s*>/.test(l)||/^\s*(On .{5,160}wrote:?|-{2,}\s*Original Message|From:\s)/i.test(l))break;
     own.push(l);
   }
   const nums=[];
+  // A fax number is never learned. It is told apart PER NUMBER by what stands just before it — the word "Fax"/"F:" or a fax/printer
+  // icon (🖷 🖶 📠 🖨), as in "☎: 6452 7682 | 🖶: 6282 4238" — so a "Tel … Fax …" line still gives its telephone number.
+  // Each number is sorted into: FAX (never learned) · OK (clearly a telephone / mobile → learned) · HOLD (a landline-type number whose label
+  // is not known → NOT added; it is shown to you to decide, and your answer teaches the app that label for next time).
+  const FAXMARK=/\bfax\b|\bfacsimile\b|\bfx\b|\bf\s*[:.]|[\u{1F5A8}\u{1F5B6}\u{1F5B7}\u{1F4E0}]/iu;
+  const TELMARK=/\b(tel|telephone|phone|mobile|mob|handphone|hp|h\/p|did|ddi|direct|office|off|whatsapp|call|dial)\b|\b[tmdo]\s*[:.]|[☎☏✆\u{1F4DE}\u{1F4F1}\u{1F4F2}]/iu;
+  marks=marks||{fax:[],tel:[],rej:{}};
+  const seen={};
   own.filter(l=>l.trim()).slice(-18).forEach(l=>{
-    if(/\bfax\b|\bf\s*[:.]/i.test(l))return;
-    const re=/(?<!\d)(?:\+?65[\s-]?)?([3689]\d{3})[\s-]?(\d{4})(?!\d)/g;let m;
-    while((m=re.exec(l))){const n=m[1]+' '+m[2];if(nums.indexOf(n)<0)nums.push(n);}
+    const re=/(?<!\d)(?:\+?65[\s-]?)?([3689]\d{3})[\s-]?(\d{4})(?!\d)/g;let m,prevEnd=0,prevFax=false;
+    while((m=re.exec(l))){
+      const before=l.slice(Math.max(prevEnd,m.index-18),m.index);
+      const label=mailPhoneLabel(before);
+      const sepOnly=/^[\s\/,&]*(?:and)?[\s\/,&]*$/i.test(before);
+      const faxish=FAXMARK.test(before)||(!!label&&marks.fax.indexOf(label)>=0)||(prevFax&&sepOnly); // "Fax: 6282 4238 / 6282 4239" → both fax
+      const telish=TELMARK.test(before)||(!!label&&marks.tel.indexOf(label)>=0);
+      prevEnd=m.index+m[0].length;
+      const n=m[1]+' '+m[2],d=n.replace(/\D/g,'');
+      prevFax=faxish&&!telish;
+      if((faxish&&!telish)||(marks.rej&&marks.rej[d])||seen[d])continue;
+      seen[d]=1;
+      // a mobile (8/9…) or a clearly labelled telephone is safe; a bare landline-type number (or "Tel/Fax:") could be a fax → ask
+      nums.push({n,label,kind:(telish&&!faxish)||/^[89]/.test(m[1])?'ok':'hold'});
+    }
   });
   return nums;
+}
+function mailSigPhones(body,marks){return mailSigInfo(body,marks).filter(x=>x.kind==='ok').map(x=>x.n);}
+// the word or icon standing right before a number: "Fax:" → "fax", "🖶:" → "🖶", "Whatsapp:" → "whatsapp"
+function mailPhoneLabel(before){
+  let b=String(before||'').replace(/[\s(+:.\-–]*$/,'');
+  b=b.split(/[|;,\/]/).pop().trim();
+  const t=(b.match(/(\S+)$/)||[''])[0].replace(/^[^\p{L}\p{N}\p{S}]+|[^\p{L}\p{N}\p{S}]+$/gu,'');
+  return (t.length>14||/\d/.test(t))?'':t.toLowerCase();
+}
+// the words/icons Michelle has already answered for (this browser) and the numbers she said are not wanted
+function mailMarks(){
+  const o={fax:[],tel:[],rej:{}};
+  try{const v=JSON.parse(localStorage.getItem('mmarks')||'{}')||{};o.fax=v.fax||[];o.tel=v.tel||[];}catch(e){}
+  try{o.rej=JSON.parse(localStorage.getItem('mrej_'+MY_PFX)||'{}')||{};}catch(e){}
+  return o;
 }
 function mailLearn(m,r,body,mine){
   const ch=[],from=mailParseFrom(m.from);
@@ -3645,7 +3680,10 @@ function mailLearn(m,r,body,mine){
   const phoneName=mailGoodName(from.name,r.company)||'';
   let have=(String(r.tel||'')+' '+String(r.hp||'')).replace(/\D/g,'');
   const val={tel:r.tel||'',hp:r.hp||''};
-  mailSigPhones(body).slice(0,2).forEach(n=>{
+  const info=mailSigInfo(body,mailMarks()),have0=have;
+  ch.holds=[]; // numbers that might be a fax: NOT added — the panel asks Michelle
+  info.filter(x=>x.kind==='hold').slice(0,3).forEach(x=>{if(have0.indexOf(x.n.replace(/\D/g,''))<0)ch.holds.push({num:x.n,label:x.label,name:phoneName});});
+  info.filter(x=>x.kind==='ok').map(x=>x.n).slice(0,2).forEach(n=>{
     const d=n.replace(/\D/g,'');if(have.indexOf(d)>=0)return;
     have+=d;
     const f=/^[89]/.test(d)?'hp':'tel',old=val[f];
@@ -3667,7 +3705,7 @@ function mailBodyText(p){
     (x.parts||[]).forEach(walk);
   })(p);
   if(plain)return plain;
-  return html.replace(/<(br|\/p|\/div|\/tr|\/li)[^>]*>/gi,'\n').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/[ \t]+/g,' ');
+  return html.replace(/<img[^>]*\balt=["']([^"']*)["'][^>]*>/gi,' $1 ') /* an icon's alt text ("Fax", "Phone") tells a fax number from a telephone */.replace(/<(br|\/p|\/div|\/tr|\/li)[^>]*>/gi,'\n').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/[ \t]+/g,' ');
 }
 const MAIL_FLD={email:'Email',contact:'Contact',tel:'Tel',hp:'HP'};
 let mailChanges=[];
@@ -3682,12 +3720,50 @@ let mailFlags={},_mailBusy=false;
 function mfKey(){return 'mf_'+MY_PFX+'_'+(currentProject?currentProject.id:'');}
 function mpKey(){return 'mp2_'+MY_PFX+'_'+(currentProject?currentProject.id:'');}
 function mlKey(){return 'ml_'+MY_PFX+'_'+(currentProject?currentProject.id:'');}
-function loadMailFlags(){try{mailFlags=JSON.parse(localStorage.getItem(mfKey())||'{}')||{};}catch(e){mailFlags={};}loadMailChanges();}
+function loadMailFlags(){try{mailFlags=JSON.parse(localStorage.getItem(mfKey())||'{}')||{};}catch(e){mailFlags={};}loadMailChanges();loadMailHolds();}
+// ── phone numbers the app is not sure about (could be a fax): held back, not added — Michelle decides ──
+let mailHolds=[];
+function mhKey(){return 'mh_'+MY_PFX;}
+function loadMailHolds(){try{mailHolds=JSON.parse(localStorage.getItem(mhKey())||'[]')||[];}catch(e){mailHolds=[];}}
+function saveMailHolds(){try{localStorage.setItem(mhKey(),JSON.stringify(mailHolds.slice(-200)));}catch(e){}}
+function mailAddHold(recId,hd,msg){
+  const d=hd.num.replace(/\D/g,'');
+  if(mailMarks().rej[d])return false; // already answered "fax" / "ignore"
+  if(mailHolds.some(h=>h.id===recId&&h.num.replace(/\D/g,'')===d))return false;
+  const rec=records.find(x=>x.id===recId);
+  if(rec&&((rec.tel||'')+' '+(rec.hp||'')).replace(/\D/g,'').indexOf(d)>=0)return false;
+  mailHolds.push({key:msg.id+'|'+recId+'|'+d,id:recId,num:hd.num,label:hd.label||'',name:hd.name||'',from:msg.from,subject:msg.subject,date:msg.date});
+  return true;
+}
+// act: 'tel' / 'hp' = add it to that field · 'fax' = it is a fax (never learn this number, and remember the word/icon before it as "fax") · 'ignore' = never ask about this number again
+function mailHoldDo(k,act){
+  const i=mailHolds.findIndex(h=>h.key===k);if(i<0)return;
+  const h=mailHolds[i],d=h.num.replace(/\D/g,'');
+  let marks={fax:[],tel:[]};try{marks=JSON.parse(localStorage.getItem('mmarks')||'{}')||marks;}catch(e){}
+  marks.fax=marks.fax||[];marks.tel=marks.tel||[];
+  let rej={};try{rej=JSON.parse(localStorage.getItem('mrej_'+MY_PFX)||'{}')||{};}catch(e){}
+  if(act==='tel'||act==='hp'){
+    const rec=records.find(x=>x.id===h.id);
+    if(rec&&((rec.tel||'')+' '+(rec.hp||'')).replace(/\D/g,'').indexOf(d)<0){
+      pushUndo(true);
+      const lab=(act==='hp'&&h.name)?h.num+' ('+h.name+')':h.num;
+      rec[act]=rec[act]?rec[act]+' / '+lab:lab;
+      renderSB();render();saveRecords();
+    }
+    if(h.label&&marks.tel.indexOf(h.label)<0)marks.tel.push(h.label); // next time this word/icon means "telephone" → added without asking
+  }else if(act==='fax'){
+    rej[d]=1;if(h.label&&marks.fax.indexOf(h.label)<0)marks.fax.push(h.label); // next time this word/icon means "fax" → skipped without asking
+  }else{rej[d]=1;}
+  try{localStorage.setItem('mmarks',JSON.stringify(marks));localStorage.setItem('mrej_'+MY_PFX,JSON.stringify(rej));}catch(e){}
+  mailHolds.splice(i,1);saveMailHolds();render();showMailPanel();
+  toast(act==='fax'?'Marked as fax — it will not be added':act==='ignore'?'Ignored':'Added ✓');
+}
 function saveMailFlags(){try{localStorage.setItem(mfKey(),JSON.stringify(mailFlags));}catch(e){}}
 function mailFlagHtml(id){
   let h='';
   if(mailFlags[id])h+='<span class="mfbadge" title="'+mEsc(mailFlags[id].why)+' — click to see" onclick="event.stopPropagation();showMailPanel()">✉ Reply — check</span>';
   if(mailChanges.some(c=>c.id===id))h+=(h?' ':'')+'<span class="mfbadge mfok" title="Contact details were updated from an email — click to confirm or undo" onclick="event.stopPropagation();showMailPanel()">✎ Updated — confirm</span>';
+  if(mailHolds.some(c=>c.id===id))h+=(h?' ':'')+'<span class="mfbadge" title="A phone number in an email might be a fax — it was NOT added. Click to decide" onclick="event.stopPropagation();showMailPanel()">❓ Number — check</span>';
   return h;
 }
 function mEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -3814,7 +3890,7 @@ async function checkMail(interactive){
     if(ticks.length){pushUndo();ticks.forEach(t=>{const s=statusMap[t.id]||{};if(!s[t.field])statusMap[t.id]={...s,[t.field]:t.date};});}
     const rIn=mailMatch(fresh(inbox).sort((a,b)=>a.date<b.date?-1:1),ctx,'in');
     // learn contact details (new email, new name, new phone) from replies we are sure about; changes are logged for confirmation
-    let nChanged=0;
+    let nChanged=0,nHold=0;
     // learning has its own "already read" list: a reply that was ticked (or flagged) is still read for new details,
     // and mail beyond the per-run cap is picked up on the next check instead of being skipped for good
     let doneL={};try{doneL=JSON.parse(localStorage.getItem(mlKey())||'{}')||{};}catch(e){}
@@ -3828,6 +3904,7 @@ async function checkMail(interactive){
       if(!got)continue;
       bodyCache[L.msg.id]=mailNewText(body);
       const ch=mailLearn(L.msg,rec,body,ctx.me);
+      (ch.holds||[]).forEach(hd=>{if(mailAddHold(L.id,hd,L.msg))nHold++;});
       ch.forEach(c=>{
         rec[c.field]=c.new;nChanged++;
         mailChanges.push({key:L.msg.id+'|'+L.id+'|'+c.field,id:L.id,field:c.field,old:c.old,new:c.new,from:L.msg.from,subject:L.msg.subject,date:L.msg.date,msgId:L.msg.id});
@@ -3836,6 +3913,7 @@ async function checkMail(interactive){
     }
     try{const ks=Object.keys(doneL);if(ks.length>1500)ks.slice(0,ks.length-1500).forEach(k=>delete doneL[k]);localStorage.setItem(mlKey(),JSON.stringify(doneL));}catch(e){}
     if(nChanged){saveMailChanges();saveRecords();}
+    if(nHold)saveMailHolds();
     // ── every reply is read in full before it is ticked ────────────────
     // The matcher can only see Gmail's one-line preview, so it never ticked
     // "Not Quote" by itself - every refusal waited to be read. Now the whole
@@ -3912,7 +3990,7 @@ async function checkMail(interactive){
     const skippedAd=[];rOut.skipped.forEach(x=>{if(!skippedAd.some(y=>y.id===x.id&&y.why===x.why))skippedAd.push(x);});
     if(wantPanel)showMailPanel(ticks,{scanned:inbox.length+sent.length,days,skipped:skippedAd});
     else if(skippedAd.length)toast(skippedAd.length+' sent email'+(skippedAd.length>1?'s':'')+' not ticked — press ✉ Check mail to see why');
-    if(!wantPanel&&(ticks.length||nFlag||nChanged))toast('Mail check: ticked '+ticks.length+(nChanged?', updated '+nChanged+' contact detail'+(nChanged>1?'s':'')+' ✎':'')+(nFlag?', '+nFlag+' to check ✉':''));
+    if(!wantPanel&&(ticks.length||nFlag||nChanged||nHold))toast('Mail check: ticked '+ticks.length+(nHold?', '+nHold+' number'+(nHold>1?'s':'')+' to confirm ❓':'')+(nChanged?', updated '+nChanged+' contact detail'+(nChanged>1?'s':'')+' ✎':'')+(nFlag?', '+nFlag+' to check ✉':''));
   }catch(e){
     console.warn('mail check:',e&&e.message||e);
     if(interactive)toast('Mail check failed: '+((e&&e.message)||e));
@@ -3935,6 +4013,13 @@ function showMailPanel(ticks,info){
   if(info&&info.skipped&&info.skipped.length)h+='<div style="background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px"><b style="color:#9a4b00">Sent emails NOT ticked — and why ('+info.skipped.length+')</b>'+info.skipped.map(s=>'<div style="margin-top:3px"><b>'+mEsc(recLabel(s.id))+'</b> — '+mEsc(s.why)+'<div style="color:var(--tx3,#888);font-size:11.5px">“'+mEsc(s.subject)+'”</div></div>').join('')+'</div>';
   h+='<div style="font-weight:600;margin:8px 0 4px;color:#17622b;display:flex;justify-content:space-between;align-items:center"><span>✎ Contact details updated from emails — please confirm ('+mailChanges.length+')</span>'+(mailChanges.length>1?'<button class="btn" onclick="mailConfirmAll()">✔ Confirm all</button>':'')+'</div>';
   h+=mailChanges.length?mailChanges.map(c=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(c.id))+'</b> — '+MAIL_FLD[c.field]+'<div style="font-size:12.5px;margin-top:2px"><span style="color:#a02020;text-decoration:line-through">'+mEsc(c.old||'(empty)')+'</span> → <b style="color:#17622b">'+mEsc(c.new)+'</b></div><div style="color:var(--tx3,#888);font-size:11.5px">from '+mEsc(c.date)+' · '+mEsc(c.from)+' · “'+mEsc(c.subject)+'”</div><div style="margin-top:4px"><button class="btn" onclick="mailChangeConfirm(\''+mEsc(c.key)+'\')">✔ Confirm</button> <button class="btn" onclick="mailChangeUndo(\''+mEsc(c.key)+'\')">↶ Undo</button> <button class="btn" onclick="mailShow('+c.id+')">Show this company</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing waiting.</div>';
+  if(mailHolds.length){
+    h+='<div style="font-weight:600;margin:12px 0 4px;color:#9a4b00">❓ Phone numbers to confirm — NOT added yet ('+mailHolds.length+')</div>'
+      +'<div style="font-size:11.5px;color:var(--tx3,#888);margin-bottom:4px">These landline-type numbers had no clear label, so they might be a fax. Your answer is remembered: the word or icon before the number is learned, so the same kind is handled by itself next time.</div>'
+      +mailHolds.map(x=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(x.id))+'</b> — <b style="color:#1a56a0">'+mEsc(x.num)+'</b>'
+        +'<div style="color:var(--tx3,#888);font-size:11.5px">seen '+(x.label?'after “'+mEsc(x.label)+'” ':'')+'in an email from '+mEsc(x.from)+' · “'+mEsc(x.subject)+'”</div>'
+        +'<div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap"><button class="btn btn-blue" onclick="mailHoldDo(\''+mEsc(x.key)+'\',\'tel\')">Add as Tel</button><button class="btn" onclick="mailHoldDo(\''+mEsc(x.key)+'\',\'hp\')">Add as HP</button><button class="btn" onclick="mailHoldDo(\''+mEsc(x.key)+'\',\'fax\')">It’s a fax</button><button class="btn" onclick="mailHoldDo(\''+mEsc(x.key)+'\',\'ignore\')">Ignore</button> <button class="btn" onclick="mailShow('+x.id+')">Show this company</button></div></div>').join('');
+  }
   if(ticks){
     h+='<div style="font-weight:600;margin:8px 0 4px">Ticked automatically ('+ticks.length+')</div>';
     // for a "Not Quote" tick, show the words it was read from — that is the
