@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04f</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04h</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3966,7 +3966,10 @@ async function gmailApi(path,tok,body){
     _gToks={};
     throw new Error('Gmail refused (403): '+(why||'no reason given')+' — if it says insufficient/scope, click Check mail again and TICK every permission box in the Google window');
   }
-  if(!r.ok)throw new Error('Gmail said '+r.status);
+  if(!r.ok){
+    let why='';try{const j=await r.json();why=(j&&j.error&&j.error.message)||'';}catch(x){}
+    throw new Error('Gmail said '+r.status+(why?': '+why:''));
+  }
   return r.json();
 }
 async function gmailFetch(q,tok,cap){
@@ -4047,6 +4050,29 @@ async function checkMail(interactive){
         localStorage.setItem(fixK,'1');
       }
     }catch(e){}
+    // ── a bounced email ("Address not found") takes that address out of the directory ──
+    // Only a permanent failure counts (address does not exist / domain not found); "mailbox full", "try later" and
+    // out-of-office replies are left alone. The removal is listed under "Contact details updated" with ↶ Undo.
+    try{
+      const isBounce=m=>/mailer-daemon|postmaster|mail delivery subsystem/i.test(m.from||'')||/undeliverable|delivery status notification|delivery failure|returned mail|address not found|couldn.?t be delivered|not delivered/i.test(m.subject||'');
+      const PERM=/address\s+(?:couldn.?t|could\s+not|can.?t|cannot|not)\s+(?:be\s+)?found|address not found|unable to receive mail|user unknown|no such user|does not exist|doesn.?t exist|recipient\s+(?:address\s+)?rejected|unknown\s+(?:user|recipient)|invalid\s+(?:mailbox|recipient|address)|mailbox\s+(?:unavailable|not found)|\b5\.1\.[12]\b|domain\s+(?:name\s+)?(?:not found|couldn.?t be found)/i;
+      for(const m of inbox.filter(x=>!doneL[x.id]&&isBounce(x)).slice(0,20)){
+        let txt='';try{const full=await gmailApi('messages/'+m.id+'?format=full',tok);txt=mailBodyText(full.payload);}catch(e){continue;}
+        doneL[m.id]=1;
+        if(!PERM.test(txt))continue;
+        const mm=txt.match(/(?:wasn.?t|was not|could not be|couldn.?t be)\s+delivered\s+to\s+<?([^\s<>"',;()]+@[^\s<>"',;()]+)/i)||txt.match(/Final-Recipient:\s*rfc822;\s*<?([^\s<>"',;()]+@[^\s<>"',;()]+)/i)||txt.match(/<([^\s<>"',;()]+@[^\s<>"',;()]+)>:?\s+(?:host|550|recipient|user)/i);
+        const addr=mm?mm[1].replace(/[.:;,)]+$/,'').toLowerCase():'';
+        if(!addr||addr.split('@')[1]==='weehur.com.sg'||addr===(ctx.me||'').toLowerCase())continue;
+        records.forEach(r=>{
+          if(mailEmails(r.email).indexOf(addr)<0)return;
+          const parts=String(r.email).split(/[;,]/).map(s=>s.trim()).filter(Boolean);
+          const keep=parts.filter(e=>(mailEmails(e)[0]||e.toLowerCase())!==addr);
+          const nv=keep.join(/;/.test(r.email)?'; ':', ');
+          mailChanges.push({key:m.id+'|'+r.id+'|email',id:r.id,field:'email',old:r.email,new:nv,from:'Gmail bounce — '+addr+' does not exist',subject:m.subject,date:m.date,msgId:m.id});
+          r.email=nv;nChanged++;
+        });
+      }
+    }catch(e){console.warn('bounce check:',e&&e.message||e);}
     const rLearn=mailMatch(inbox.filter(m=>!doneL[m.id]).sort((a,b)=>a.date<b.date?-1:1),ctx,'in');
     // every reply fetched here is kept, so the decline check below does not
     // ask Gmail for the same message a second time
@@ -4172,7 +4198,7 @@ function showMailPanel(ticks,info){
   if(info)h+='<div style="color:var(--tx2,#666);margin-bottom:10px">Looked at '+info.scanned+' emails from the last '+info.days+' days.</div>';
   if(info&&info.skipped&&info.skipped.length)h+='<div style="background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px"><b style="color:#9a4b00">Sent emails NOT ticked — and why ('+info.skipped.length+')</b>'+info.skipped.map(s=>'<div style="margin-top:3px"><b>'+mEsc(recLabel(s.id))+'</b> — '+mEsc(s.why)+'<div style="color:var(--tx3,#888);font-size:11.5px">“'+mEsc(s.subject)+'”</div></div>').join('')+'</div>';
   h+='<div style="font-weight:600;margin:8px 0 4px;color:#17622b;display:flex;justify-content:space-between;align-items:center"><span>✎ Contact details updated from emails — please confirm ('+mailChanges.length+')</span>'+(mailChanges.length>1?'<button class="btn" onclick="mailConfirmAll()">✔ Confirm all</button>':'')+'</div>';
-  h+=mailChanges.length?mailChanges.map(c=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(c.id))+'</b> — '+MAIL_FLD[c.field]+'<div style="font-size:12.5px;margin-top:2px"><span style="color:#a02020;text-decoration:line-through">'+mEsc(c.old||'(empty)')+'</span> → <b style="color:#17622b">'+mEsc(c.new)+'</b></div><div style="color:var(--tx3,#888);font-size:11.5px">from '+mEsc(c.date)+' · '+mEsc(c.from)+' · “'+mEsc(c.subject)+'”</div><div style="margin-top:4px"><button class="btn" onclick="mailChangeConfirm(\''+mEsc(c.key)+'\')">✔ Confirm</button> <button class="btn" onclick="mailChangeUndo(\''+mEsc(c.key)+'\')">↶ Undo</button> <button class="btn" onclick="mailShow('+c.id+')">Show this company</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing waiting.</div>';
+  h+=mailChanges.length?mailChanges.map(c=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(c.id))+'</b> — '+MAIL_FLD[c.field]+'<div style="font-size:12.5px;margin-top:2px"><span style="color:#a02020;text-decoration:line-through">'+mEsc(c.old||'(empty)')+'</span> → <b style="color:#17622b">'+mEsc(c.new||'(removed)')+'</b></div><div style="color:var(--tx3,#888);font-size:11.5px">from '+mEsc(c.date)+' · '+mEsc(c.from)+' · “'+mEsc(c.subject)+'”</div><div style="margin-top:4px"><button class="btn" onclick="mailChangeConfirm(\''+mEsc(c.key)+'\')">✔ Confirm</button> <button class="btn" onclick="mailChangeUndo(\''+mEsc(c.key)+'\')">↶ Undo</button> <button class="btn" onclick="mailShow('+c.id+')">Show this company</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing waiting.</div>';
   if(mailHolds.length){
     h+='<div style="font-weight:600;margin:12px 0 4px;color:#9a4b00">❓ Phone numbers to confirm — NOT added yet ('+mailHolds.length+')</div>'
       +'<div style="font-size:11.5px;color:var(--tx3,#888);margin-bottom:4px">These landline-type numbers had no clear label, so they might be a fax. Your answer is remembered: the word or icon before the number is learned, so the same kind is handled by itself next time.</div>'
@@ -4364,6 +4390,14 @@ async function gmailMakeDraft(it,tok){
   _docRaw=true;let core;try{core=bodyWithLinks(fillTpl(bEl?bEl.value:cur.body,it,true));}finally{_docRaw=false;}
   const body=withSignature(core);
   const sp=addAlwaysCc(splitToCc(it.emails,it.contact,it.roles));
+  // Gmail refuses a whole draft if ONE address is malformed (e.g. a stray space, a missing ".com", text pasted into the Email box).
+  // Keep only proper addresses; say which were left out.
+  const okAddr=e=>/^[^\s@<>"(),;:]+@[^\s@<>"(),;:]+\.[A-Za-z]{2,}$/.test(e);
+  const badAddr=[];
+  const clean=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean).filter(x=>{if(okAddr(x))return true;badAddr.push(x);return false;}).join(',');
+  sp.to=clean(sp.to);sp.cc=clean(sp.cc);
+  if(!sp.to&&sp.cc){sp.to=sp.cc.split(',')[0];sp.cc=sp.cc.split(',').slice(1).join(',');}
+  if(!sp.to)throw new Error('no valid email address'+(badAddr.length?' (found: '+badAddr.join(' ; ')+')':'')+' — correct the Email box on the card');
   const th=await gmailFindThread(it,tok);
   const sig=await gmailSignature(tok); // the signature set in Gmail Settings (HTML, with its logo/formatting); '' if none
   let html='',inline=th&&th.inline;
@@ -4380,7 +4414,7 @@ async function gmailMakeDraft(it,tok){
     html,inline,inReplyTo:th&&th.lastId,references:th&&th.refs});
   const msg={raw};if(th)msg.threadId=th.threadId;
   const d=await gmailApi('drafts',tok,{message:msg});
-  return {kind:th?'reply':'new',id:d.message&&d.message.id};
+  return {kind:th?'reply':'new',id:d.message&&d.message.id,bad:badAddr};
 }
 function gmailDraftUrl(id){
   let me='';try{me=firebase.auth().currentUser.email||'';}catch(e){}
@@ -4395,12 +4429,12 @@ async function draftOneBatch(i,tab){
     const tok=await gmailToken(true,true);
     const r=await gmailMakeDraft(it,tok);
     if(row){row.classList.add('bdone');row.classList.remove('bblocked');}
-    batchNote(row,r.kind==='reply'?'↩ draft saved as reply in earlier thread':'draft saved (no earlier email found — new email)');
+    batchNote(row,(r.kind==='reply'?'↩ draft saved as reply in earlier thread':'draft saved (no earlier email found — new email)')+(r.bad&&r.bad.length?' — ⚠ left out invalid address: '+r.bad.join(' ; '):''));
     if(tab){try{tab.location.href=gmailDraftUrl(r.id);}catch(e){}}
     return r;
   }catch(e){
     if(row){row.classList.add('bblocked');row.classList.remove('bdone');}
-    batchNote(row,'failed');
+    batchNote(row,'failed — '+((e&&e.message)||e));
     toast('Draft failed: '+((e&&e.message)||e));
     if(tab){try{tab.close();}catch(x){}}
     return null;
