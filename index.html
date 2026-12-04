@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04d</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04e</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2196,7 +2196,7 @@ function upProg(){
   document.getElementById('pbt').textContent=`${invited} invited · ${quoted} quoted · ${noQuote} no quote`;
 }
 function mobIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>`;}
-// Card phone lines: fixed (landline) numbers on one row, mobiles on another, one number per line.
+// Card phone lines: fixed (landline) numbers on one row, mobiles on another, numbers separated by " / ".
 // A number is a mobile when it starts with 8 or 9 (Singapore); text with no digits stays with the number before it.
 function phoneRowsHtml(r){
   const segs=[r.tel,r.hp].filter(Boolean).join(' / ').split(/\s*\/\s*/).map(s=>s.trim()).filter(Boolean);
@@ -2208,7 +2208,7 @@ function phoneRowsHtml(r){
     if(seen[d])return;seen[d]=1;
     cur=/^[89]/.test(d)?mob:land;cur.push(s);
   });
-  const row=(ic,a)=>a.length?`<div class="drow">${ic}<span>${a.join('<br>')}</span></div>`:'';
+  const row=(ic,a)=>a.length?`<div class="drow">${ic}<span>${a.join(' / ')}</span></div>`:'';
   return row(pIco(),land)+row(mobIco(),mob);
 }
 function pIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13.5 19.79 19.79 0 0 1 1.61 5 2 2 0 0 1 3.6 3h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 10.6a16 16 0 0 0 6 6l.9-.9a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 18z"/></svg>`;}
