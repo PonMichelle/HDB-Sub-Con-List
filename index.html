@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04c</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3699,10 +3699,17 @@ function stripOwnDid(v){
   const keep=parts.filter(p=>{const d=p.replace(/\(.*?\)/g,'').replace(/\D/g,'');return !(d.length<=12&&d.indexOf(OWN_DID)>=0);});
   return keep.length===parts.length?v:keep.join(' / ');
 }
+// Removes picture-id "addresses" (image001.png@01dd83df.ce…) that were wrongly learned into the Email field.
+function stripJunkEmails(v){
+  if(!v)return v;
+  const parts=String(v).split(/\s*[;,]\s*/),keep=parts.filter(p=>!mailJunkAddr(p.trim()));
+  return keep.length===parts.length?v:keep.join(/;/.test(v)?'; ':', ');
+}
 function cleanOwnDid(){
   let n=0;
   (records||[]).forEach(r=>{['tel','hp'].forEach(k=>{const nv=stripOwnDid(r[k]);if(nv!==r[k]){r[k]=nv;n++;}});});
-  if(n){try{saveRecords();toast('Removed your DID from '+n+' contact number'+(n>1?'s':'')+' ✓');}catch(e){}}
+  (records||[]).forEach(r=>{const nv=stripJunkEmails(r.email);if(nv!==r.email){r.email=nv;n++;}});
+  if(n){try{saveRecords();toast('Cleaned '+n+' wrongly-learned contact detail'+(n>1?'s':'')+' ✓');}catch(e){}}
   return n;
 }
 function mailSigPhones(body,marks){return mailSigInfo(body,marks).filter(x=>x.kind==='ok').map(x=>x.n);}
@@ -3729,9 +3736,14 @@ function mailOwnLines(body){
   }
   return own.filter(l=>l.trim());
 }
+// An "email" that is really an embedded picture's id, e.g. image001.png@01dd83df.ce8c… — never a mailbox
+function mailJunkAddr(e){
+  e=String(e||'').toLowerCase();const p=e.split('@');
+  return /\.(png|jpe?g|gif|bmp|svg|webp|tiff?|ico)$/.test(p[0])||/^image\d*\b/.test(p[0])||/^[0-9a-f]{8}\./.test(p[1]||'')||/^(cid|inline)/.test(p[0]);
+}
 function mailSigEmails(body){
   const out=[];
-  mailOwnLines(body).slice(-18).forEach(l=>mailEmails(l).forEach(e=>{if(out.indexOf(e)<0)out.push(e);}));
+  mailOwnLines(body).slice(-18).forEach(l=>mailEmails(l).forEach(e=>{if(out.indexOf(e)<0&&!mailJunkAddr(e))out.push(e);}));
   return out;
 }
 // "Best Regards,\n\nWin (Mr)\n\nCT ELEVATOR PTE. LTD." -> "Win"
@@ -3991,6 +4003,20 @@ async function checkMail(interactive){
     // learning has its own "already read" list: a reply that was ticked (or flagged) is still read for new details,
     // and mail beyond the per-run cap is picked up on the next check instead of being skipped for good
     let doneL={};try{doneL=JSON.parse(localStorage.getItem(mlKey())||'{}')||{};}catch(e){}
+    // one-time: the cards still waiting for confirmation were written before names / signature emails were learned.
+    // Put those fields back (newest first, only if nobody edited them since) and let the emails be read again.
+    try{
+      const fixK='mlfix2_'+MY_PFX;
+      if(localStorage.getItem(fixK)!=='1'){
+        const gone={};
+        mailChanges.slice().reverse().forEach(c=>{
+          const r=records.find(x=>x.id===c.id);
+          if(r&&String(r[c.field]||'')===String(c.new)){r[c.field]=c.old;gone[c.key]=1;if(c.msgId)delete doneL[c.msgId];}
+        });
+        if(Object.keys(gone).length){mailChanges=mailChanges.filter(c=>!gone[c.key]);saveMailChanges();saveRecords();}
+        localStorage.setItem(fixK,'1');
+      }
+    }catch(e){}
     const rLearn=mailMatch(inbox.filter(m=>!doneL[m.id]).sort((a,b)=>a.date<b.date?-1:1),ctx,'in');
     // every reply fetched here is kept, so the decline check below does not
     // ask Gmail for the same message a second time
