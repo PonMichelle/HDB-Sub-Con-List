@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-02b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -1463,13 +1463,13 @@ async function loadStatusForProject(){
   }catch(e){records=JSON.parse(JSON.stringify(BD));statusMap={};setSS('err');}
 }
 
-async function loadAll(){await loadStatusForProject();renderSB();render();}
+async function loadAll(){await loadStatusForProject();try{cleanOwnDid();}catch(e){}renderSB();render();}
 
 async function saveRecords(){
   try{
     const _sa=new Set();const additions=records.filter(r=>r.id>BD.length).filter(r=>{if(_sa.has(r.id))return false;_sa.add(r.id);return true;});
     sset(SK_R,additions);
-    setSS('ok');toast('Saved ✓');
+    setSS('ok');toast('Saved ✓');try{bcaCheckNew();}catch(e){}
   }catch(e){setSS('err');toast('Save failed');}
 }
 
@@ -1686,6 +1686,7 @@ async function loadAll(){
   await loadStatusForProject();
   loadMailFlags();
   migrateNfaFromStatus();
+  try{cleanOwnDid();}catch(e){}
   loadBcaCache();
   buildBakedIndex();
   applyTradeRenames();
@@ -1713,7 +1714,7 @@ async function saveRecords(){
     _remR=additions;_remOV=recOverrides; // so the live listener doesn't treat our own save as someone else's change
     await sset(SK_R,additions);
     await sset(SK_OV,recOverrides);
-    setSS('ok');toast('Saved ✓');
+    setSS('ok');toast('Saved ✓');try{bcaCheckNew();}catch(e){}
   }catch(e){setSS('err');toast('Save failed');}
 }
 
@@ -2041,6 +2042,11 @@ function showGradePop(event,grade,id){
     <div style="padding:8px 14px 2px;border-top:1px solid var(--bdr);margin-top:6px">
       <div style="font-size:10px;color:var(--tx3);margin-bottom:4px">Checked bca.gov.sg yourself? Paste the grade(s) here — format: CODE Lx, CODE Lx (e.g. FM03 L1, CW01 L4)</div>
       <input type="text" id="gpOverrideInput" value="${isOverride?rec.bcaOverride.replace(/"/g,'&quot;'):''}" placeholder="e.g. FM03 L1, CW01 L4" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:11.5px;border:1px solid var(--bdr2);border-radius:6px;font-family:inherit;margin-bottom:6px" />
+      <div style="display:flex;gap:6px;margin-bottom:6px">
+        <input type="text" id="gpFindInput" value="${(rec?rec.company:'').replace(/\s*(pte\.?\s*ltd\.?|private limited)\s*$/i,'').replace(/"/g,'&quot;')}" onkeydown="if(event.key==='Enter')bcaFind(${id})" style="flex:1;min-width:0;box-sizing:border-box;padding:5px 7px;font-size:11.5px;border:1px solid var(--bdr2);border-radius:6px;font-family:inherit" />
+        <button class="btn" onclick="bcaFind(${id})" title="Search BCA's open register for this name">🔍 Find</button>
+      </div>
+      <div id="gpFindOut" style="font-size:11px;margin-bottom:6px;max-height:150px;overflow:auto"></div>
       <div style="display:flex;gap:6px">
         <button class="btn" style="flex:1" onclick="saveBcaOverride(${id})">Save</button>
         ${isOverride?`<button class="btn" onclick="saveBcaOverride(${id},true)">Clear override</button>`:''}
@@ -2052,6 +2058,25 @@ function showGradePop(event,grade,id){
   p.style.left=Math.max(8,Math.min(event.clientX,window.innerWidth-w-8))+'px';
   p.style.top=Math.max(8,Math.min(event.clientY+8,window.innerHeight-h-8))+'px';
 }
+// Searches BCA's open register (data.gov.sg) live for a name, so a company that is registered under a slightly
+// different name can be found and its grade copied in with one tap.
+async function bcaFind(id){
+  const out=document.getElementById('gpFindOut'),inp=document.getElementById('gpFindInput');
+  if(!out||!inp)return;
+  const q=inp.value.trim();if(!q){out.textContent='';return;}
+  out.innerHTML='<span style="color:var(--tx3)">Searching BCA…</span>';
+  try{
+    const res=await fetch('https://data.gov.sg/api/action/datastore_search?resource_id='+BCA_RESOURCE+'&limit=200&q='+encodeURIComponent(q));
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const j=await res.json();const by={};
+    (j.result.records||[]).forEach(r=>{const k=r.company_name;(by[k]=by[k]||{uen:r.uen_no,wg:[]});const wg=r.workhead+' '+r.grade;if(by[k].wg.indexOf(wg)<0)by[k].wg.push(wg);});
+    const names=Object.keys(by);
+    if(!names.length){out.innerHTML='<span style="color:var(--tx3)">Nothing in the BCA open register for “'+q.replace(/</g,'&lt;')+'”. It may be too new for the open data (it lags) — check bca.gov.sg and type the grade above.</span>';return;}
+    window._bcaFindHits=names.slice(0,12).map(n=>by[n].wg.sort().join(', '));
+    out.innerHTML=names.slice(0,12).map((n,i)=>'<div style="padding:4px 0;border-top:1px solid var(--bdr)"><b>'+n.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b> <span style="color:var(--tx3)">'+by[n].uen+'</span><br>'+by[n].wg.sort().join(', ')+' <button class="btn" style="padding:1px 7px;margin-left:4px" onclick="bcaUseHit('+i+')">Use this grade</button></div>').join('');
+  }catch(e){out.innerHTML='<span style="color:var(--tx3)">Could not reach BCA — check your connection.</span>';}
+}
+function bcaUseHit(i){const v=(window._bcaFindHits||[])[i];const inp=document.getElementById('gpOverrideInput');if(inp&&v){inp.value=v;toast('Grade filled in — press Save');}}
 function saveBcaOverride(id,clear){
   const rec=records.find(r=>r.id===id);
   if(!rec)return;
@@ -2068,7 +2093,13 @@ function saveBcaOverride(id,clear){
 }
 document.addEventListener('click',e=>{const p=document.getElementById('gradePop');if(p&&!e.target.closest('#gradePop')&&!e.target.closest('.gradechip'))p.style.display='none';});
 function setBcaStatus(txt){const el=document.getElementById('bcaStat');if(el){el.textContent='';el.style.display='none';}} // status line hidden — not needed
-async function refreshBcaGrades(force){
+let bcaBusy=false,bcaNewTimer=0;
+// called after every save: if a company has been added/renamed since the last BCA look-up, fetch its grade now
+function bcaCheckNew(){
+  clearTimeout(bcaNewTimer);
+  bcaNewTimer=setTimeout(()=>{try{refreshBcaGrades(false,true);}catch(e){}},2500);
+}
+async function refreshBcaGrades(force,quiet){
   if(location.protocol==='file:'){
     loadBcaCache();
     setBcaStatus('BCA: showing saved grades (live refresh works on the published site)');
@@ -2077,8 +2108,13 @@ async function refreshBcaGrades(force){
     return;
   }
   const {fresh,ts}=loadBcaCache();
-  if(fresh&&!force){setBcaStatus('BCA grades current'); if(bcaGradeMap)render(); return;}
   const want=new Set(records.map(r=>{const n=bcaNorm(r.company);return BCA_ALIAS[n]||n;}));
+  // The saved grades only cover the companies that existed when they were fetched, so a contact added since
+  // (or renamed) has to trigger a fresh look-up — otherwise it waits up to 7 days for the cache to expire.
+  let oldWant=null;try{const w=localStorage.getItem('bca_want_v2');if(w)oldWant=new Set(JSON.parse(w));}catch(e){}
+  const hasNew=!oldWant||[...want].some(k=>!oldWant.has(k));
+  if(fresh&&!force&&!hasNew){setBcaStatus('BCA grades current'); if(bcaGradeMap&&!quiet)render(); return;}
+  if(bcaBusy)return;bcaBusy=true;
   const map={};
   setBcaStatus('Updating BCA grades…');
   try{
@@ -2102,15 +2138,16 @@ async function refreshBcaGrades(force){
     bcaGradeMap=map;
     localStorage.setItem('bca_grade_map_v2',JSON.stringify(map));
     localStorage.setItem('bca_grade_ts_v2',String(Date.now()));
+    try{localStorage.setItem('bca_want_v2',JSON.stringify([...want]));}catch(e){}
     render();
     const n=Object.keys(map).length;
     setBcaStatus('BCA grades updated');
-    toast(`BCA grades updated — ${n} matched ✓`);
+    if(!quiet||force)toast(`BCA grades updated — ${n} matched ✓`);
   }catch(e){
     console.warn('BCA refresh failed',e);
     setBcaStatus('BCA: using saved grades (offline)');
     if(force)toast('BCA refresh failed — check connection');
-  }
+  }finally{bcaBusy=false;}
 }
 
 let sortMode='default';
@@ -3639,6 +3676,7 @@ function mailSigInfo(body,marks){
       prevEnd=m.index+m[0].length;
       const n=m[1]+' '+m[2],d=n.replace(/\D/g,'');
       prevFax=faxish&&!telish;
+      if(mailOwnNums().has(d))continue; // our own DID / fax (it sits in our signature, which comes back quoted in replies) is never a subcontractor's number
       if((faxish&&!telish)||(marks.rej&&marks.rej[d])||seen[d])continue;
       seen[d]=1;
       // a mobile (8/9…) or a clearly labelled telephone is safe; a bare landline-type number (or "Tel/Fax:") could be a fax → ask
@@ -3646,6 +3684,26 @@ function mailSigInfo(body,marks){
     }
   });
   return nums;
+}
+// Wee Hur's own numbers — never learned from a reply. Michelle's DID is fixed here; any other number in the default signature is added too.
+const OWN_DID='63570568';
+function mailOwnNums(){
+  const s=new Set([OWN_DID,'62588283']);
+  try{String(DEFAULT_SIGNATURE||'').replace(/(?<!\d)([3689]\d{3})[\s-]?(\d{4})(?!\d)/g,(a,x,y)=>{s.add(x+y);return a;});}catch(e){}
+  return s;
+}
+// Removes Michelle's DID from every contact's Tel / Mobile (it was wrongly learned from her own signature). Keeps all other numbers.
+function stripOwnDid(v){
+  if(!v)return v;
+  const parts=String(v).split(/\s*[\/,;]\s*/);
+  const keep=parts.filter(p=>{const d=p.replace(/\(.*?\)/g,'').replace(/\D/g,'');return !(d.length<=12&&d.indexOf(OWN_DID)>=0);});
+  return keep.length===parts.length?v:keep.join(' / ');
+}
+function cleanOwnDid(){
+  let n=0;
+  (records||[]).forEach(r=>{['tel','hp'].forEach(k=>{const nv=stripOwnDid(r[k]);if(nv!==r[k]){r[k]=nv;n++;}});});
+  if(n){try{saveRecords();toast('Removed your DID from '+n+' contact number'+(n>1?'s':'')+' ✓');}catch(e){}}
+  return n;
 }
 function mailSigPhones(body,marks){return mailSigInfo(body,marks).filter(x=>x.kind==='ok').map(x=>x.n);}
 // the word or icon standing right before a number: "Fax:" → "fax", "🖶:" → "🖶", "Whatsapp:" → "whatsapp"
@@ -3662,22 +3720,61 @@ function mailMarks(){
   try{o.rej=JSON.parse(localStorage.getItem('mrej_'+MY_PFX)||'{}')||{};}catch(e){}
   return o;
 }
+// the reply's own text (before any quoted older mail), last lines = signature
+function mailOwnLines(body){
+  const own=[];
+  for(const l of String(body||'').replace(/\r/g,'').split('\n')){
+    if(/^\s*>/.test(l)||/^\s*(On .{5,160}wrote:?|-{2,}\s*Original Message|From:\s)/i.test(l))break;
+    own.push(l);
+  }
+  return own.filter(l=>l.trim());
+}
+function mailSigEmails(body){
+  const out=[];
+  mailOwnLines(body).slice(-18).forEach(l=>mailEmails(l).forEach(e=>{if(out.indexOf(e)<0)out.push(e);}));
+  return out;
+}
+// "Best Regards,\n\nWin (Mr)\n\nCT ELEVATOR PTE. LTD." -> "Win"
+function mailSigName(body,company){
+  const L=mailOwnLines(body);
+  let at=-1;
+  for(let i=L.length-1;i>=0;i--){if(/^\W*(?:(?:best|kind|warm|with)\s+)?(?:regards|rgds|thanks|thank you|sincerely|cheers|best wishes|yours (?:sincerely|faithfully|truly))\W*$/i.test(L[i].trim())){at=i;break;}}
+  if(at<0)return '';
+  for(const raw of L.slice(at+1,at+4)){
+    const t=raw.replace(/[*_]/g,'').trim().replace(/\s*\((?:mr|ms|mrs|mdm|miss|dr|mr\.|ms\.)\)\s*$/i,'').replace(/^(?:mr|ms|mrs|mdm|miss|dr)\.?\s+/i,'').trim();
+    if(!t)continue;
+    if(/\d|@|http/i.test(t)||t.split(/\s+/).length>4||!/^[A-Za-z][A-Za-z.'\- ]*$/.test(t))return '';
+    if(/\b(pte|ltd|llp|engineering|construction|contractor|services|trading|enterprise|singapore|group|holdings|team|department|sdn|bhd)\b/i.test(t))return '';
+    return t;
+  }
+  return '';
+}
 function mailLearn(m,r,body,mine){
   const ch=[],from=mailParseFrom(m.from);
   const mineDom=String(mine||'').split('@')[1]||'weehur.com.sg';
   let newEmail=false;
   if(from.email&&from.email.split('@')[1]===mineDom)return ch; // a colleague's mail: never learn their name/phone as the subcon's
   if(from.email&&from.email.split('@')[1]!==mineDom&&!/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)/i.test(from.email)){
-    if(mailEmails(r.email).indexOf(from.email)<0){
-      newEmail=true;
+    // new addresses: the sender's own, plus any company address printed in the signature (E: sales-1@company.com)
+    const addE=[];
+    if(mailEmails(r.email).indexOf(from.email)<0){newEmail=true;addE.push(from.email);}
+    mailSigEmails(body).forEach(e=>{
+      const dm=e.split('@')[1];
+      if(dm===mineDom||/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)/i.test(e))return;
+      if(MAIL_FREE.test(dm)&&dm!==from.email.split('@')[1])return; // someone's private mailbox in a signature is not the company's
+      if(mailEmails(r.email).indexOf(e)>=0||addE.indexOf(e)>=0)return;
+      addE.push(e);
+    });
+    if(addE.length){
       const sep=/;/.test(r.email||'')?'; ':', ';
-      ch.push({field:'email',old:r.email||'',new:(r.email?String(r.email).replace(/[;,\s]+$/,'')+sep:'')+from.email});
+      ch.push({field:'email',old:r.email||'',new:(r.email?String(r.email).replace(/[;,\s]+$/,'')+sep:'')+addE.join(sep)});
     }
     const nm=mailGoodName(from.name,r.company);
     if(nm&&(newEmail||!String(r.contact||'').trim())&&!mailNameKnown(r.contact,nm))
       ch.push({field:'contact',old:r.contact||'',new:r.contact?String(r.contact).replace(/[\/;,\s]+$/,'')+' / '+nm:nm});
   }
-  const phoneName=mailGoodName(from.name,r.company)||'';
+  // whose mobile it is: the sender's name, or — when the mail comes from "sales" / "admin" — the name signed under "Regards"
+  const phoneName=mailGoodName(from.name,r.company)||mailGoodName(mailSigName(body,r.company),r.company)||'';
   let have=(String(r.tel||'')+' '+String(r.hp||'')).replace(/\D/g,'');
   const val={tel:r.tel||'',hp:r.hp||''};
   const info=mailSigInfo(body,mailMarks()),have0=have;
