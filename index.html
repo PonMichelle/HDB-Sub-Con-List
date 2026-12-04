@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04c</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04d</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2195,6 +2195,22 @@ function upProg(){
   document.getElementById('pbf').style.width=pct+'%';
   document.getElementById('pbt').textContent=`${invited} invited · ${quoted} quoted · ${noQuote} no quote`;
 }
+function mobIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>`;}
+// Card phone lines: fixed (landline) numbers on one row, mobiles on another, one number per line.
+// A number is a mobile when it starts with 8 or 9 (Singapore); text with no digits stays with the number before it.
+function phoneRowsHtml(r){
+  const segs=[r.tel,r.hp].filter(Boolean).join(' / ').split(/\s*\/\s*/).map(s=>s.trim()).filter(Boolean);
+  const land=[],mob=[],seen={};
+  let cur=land;
+  segs.forEach(s=>{
+    const d=s.replace(/\(.*?\)/g,'').replace(/\D/g,'').replace(/^65(?=\d{8}$)/,'');
+    if(!d){cur.push(s);return;}
+    if(seen[d])return;seen[d]=1;
+    cur=/^[89]/.test(d)?mob:land;cur.push(s);
+  });
+  const row=(ic,a)=>a.length?`<div class="drow">${ic}<span>${a.join('<br>')}</span></div>`:'';
+  return row(pIco(),land)+row(mobIco(),mob);
+}
 function pIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13.5 19.79 19.79 0 0 1 1.61 5 2 2 0 0 1 3.6 3h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 10.6a16 16 0 0 0 6 6l.9-.9a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 18z"/></svg>`;}
 function mIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,12 2,6"/></svg>`;}
 function cIco(){return`<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;}
@@ -2254,7 +2270,7 @@ function render(){
         ${getGrade(r)?`<div class="gradechip" title="${gradeBreakdown(getGrade(r))}" onclick="showGradePop(event,'${getGrade(r).replace(/'/g,"\\'")}',${r.id})">🏅 BCA: ${getGrade(r)}${gradeWarnIcon(r)}</div>`:`<div class="gradechip" style="opacity:.5;background:var(--sur2);border-style:dashed" onclick="showGradePop(event,'',${r.id})">+ Add BCA grade</div>`}
         <hr class="cdiv"/>
         <div class="cdet">
-          ${ph?`<div class="drow">${pIco()}<span>${ph}${r.tel&&r.hp&&r.tel!==r.hp?' · '+r.hp:''}</span></div>`:''}
+          ${ph?phoneRowsHtml(r):''}
           ${eH?`<div class="drow">${mIco()}<span>${eH}${em.length>1?`<div class="email-all-hint">↑ click any to send to all ${em.length}</div>`:''}</span></div>`:''}
           ${r.remark?`<div class="rtag">${r.remark}</div>`:''}
         </div>
