@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04e</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04f</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3832,6 +3832,20 @@ function mailBodyText(p){
   if(plain)return plain;
   return html.replace(/<img[^>]*\balt=["']([^"']*)["'][^>]*>/gi,' $1 ') /* an icon's alt text ("Fax", "Phone") tells a fax number from a telephone */.replace(/<(br|\/p|\/div|\/tr|\/li)[^>]*>/gi,'\n').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/[ \t]+/g,' ');
 }
+// Does a reply actually carry a quotation? Only then is "Quotation received" ticked.
+// Evidence = a document attached (pdf / excel / word / zip ... - not a signature picture), or a price written in their own words.
+function mailAttachNames(p){
+  const out=[];
+  (function walk(x){
+    if(!x)return;
+    if(x.filename&&x.body&&(x.body.attachmentId||x.body.size>0)&&!/^image\//i.test(x.mimeType||'')&&!/\.(ics|vcf|p7s|asc)$/i.test(x.filename))out.push(x.filename);
+    (x.parts||[]).forEach(walk);
+  })(p);
+  return out;
+}
+function mailHasPrice(t){
+  return /(?:\bS?\$|\bSGD|\bS\$)\s*\d|\b\d{1,3}(?:,\d{3})+(?:\.\d\d)?\b|\b(?:quoted\s+(?:price|sum)|our\s+(?:price|quotation|quote|offer)|total\s+(?:price|sum|amount|contract))\b|\b(?:quotation|quote|offer)\s+(?:is\s+)?(?:attached|enclosed|below)|\b(?:attached|enclosed)\s+(?:is\s+|are\s+)?(?:our\s+|the\s+)?(?:quotation|quote|offer|price)|\bplease\s+find\s+(?:attached\s+)?(?:our\s+|the\s+)?(?:quotation|quote|offer)/i.test(t||'');
+}
 const MAIL_FLD={email:'Email',contact:'Contact',tel:'Tel',hp:'HP'};
 let mailChanges=[];
 function mcKey(){return 'mc_'+MY_PFX;}
@@ -4036,10 +4050,10 @@ async function checkMail(interactive){
     const rLearn=mailMatch(inbox.filter(m=>!doneL[m.id]).sort((a,b)=>a.date<b.date?-1:1),ctx,'in');
     // every reply fetched here is kept, so the decline check below does not
     // ask Gmail for the same message a second time
-    const bodyCache={};
+    const bodyCache={},attCache={};
     for(const L of rLearn.learn.slice(0,40)){
       const rec=records.find(x=>x.id===L.id);if(!rec)continue;
-      let body='',got=false;try{const full=await gmailApi('messages/'+L.msg.id+'?format=full',tok);body=mailBodyText(full.payload);got=true;}catch(e){}
+      let body='',got=false;try{const full=await gmailApi('messages/'+L.msg.id+'?format=full',tok);body=mailBodyText(full.payload);attCache[L.msg.id]=mailAttachNames(full.payload);got=true;}catch(e){}
       if(!got)continue;
       bodyCache[L.msg.id]=mailNewText(body);
       const ch=mailLearn(L.msg,rec,body,ctx.me);
@@ -4066,6 +4080,7 @@ async function checkMail(interactive){
       const bodyOf=async id=>{
         if(bodyCache[id]!==undefined)return bodyCache[id];
         try{ const full=await gmailApi('messages/'+id+'?format=full',tok);
+             attCache[id]=mailAttachNames(full.payload);
              bodyCache[id]=mailNewText(mailBodyText(full.payload)); }
         catch(e){ bodyCache[id]=null; }
         return bodyCache[id];
@@ -4098,9 +4113,15 @@ async function checkMail(interactive){
       }
       for(const t of rIn.ticks.filter(x=>x.field==='qrcDate').slice()){
         const own=await bodyOf(t.msgId);
-        if(!own||!own.trim()||!MAIL_DECLINE_SURE.test(own))continue;
-        asDecline(t.id,t.date,t.msgId,t.subject,(own.match(MAIL_DECLINE_SURE)||[''])[0]);
-        rIn.ticks=rIn.ticks.filter(x=>x!==t);     // they did not send a price
+        if(!own||!own.trim())continue;
+        if(MAIL_DECLINE_SURE.test(own)){
+          asDecline(t.id,t.date,t.msgId,t.subject,(own.match(MAIL_DECLINE_SURE)||[''])[0]);
+          rIn.ticks=rIn.ticks.filter(x=>x!==t);     // they did not send a price
+        }else if(!(attCache[t.msgId]||[]).length&&!mailHasPrice(own)){
+          // no document attached and no price in their words: it is a question / comment, not a quotation
+          rIn.ticks=rIn.ticks.filter(x=>x!==t);
+          rIn.flags.push({id:t.id,why:'Replied, but no quotation is attached and no price is written in it — looks like a question. Read it, then tick Quotation received yourself if it is a quote',kind:'noquote',msgId:t.msgId,subject:t.subject,from:((inbox.find(m=>m.id===t.msgId)||{}).from)||'',date:t.date});
+        }
       }
       // a reply from a company not marked Invited yet: read it too, so the
       // button offers "Tick Invitation + Not Quote" rather than crediting
