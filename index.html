@@ -273,6 +273,8 @@ tr.selrow-em td{background:var(--bblue)!important}
 .demail.vfy,.tde.vfy{font-weight:800!important;color:#c0392b!important;text-decoration:underline wavy #c0392b}
 .lnkrow{display:flex;gap:14px;flex-wrap:wrap;margin:3px 0 1px;font-size:11px}
 .lnkpill{color:var(--blue);text-decoration:none;font-weight:600}
+.wal{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}
+.wal:hover{color:#128c7e}
 .lnkpill:hover{text-decoration:underline}
 .cctag{font-size:9px;font-weight:700;background:#eef2ff;color:#5b6bb5;border:1px solid #d3dcff;border-radius:4px;padding:0 4px;vertical-align:middle;text-transform:uppercase;letter-spacing:.03em}
 .rtag{font-size:9px;font-weight:700;border-radius:4px;padding:0 5px;vertical-align:middle;text-transform:uppercase;letter-spacing:.03em;cursor:pointer;border:1px solid;user-select:none}
@@ -1116,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-07b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-07e</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2198,6 +2200,8 @@ function upProg(){
 function mobIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>`;}
 // Card phone lines: fixed (landline) numbers on one row, mobiles on another, numbers separated by " / ".
 // A number is a mobile when it starts with 8 or 9 (Singapore); text with no digits stays with the number before it.
+// A Singapore mobile (8/9 + 7 digits) becomes a link that opens a WhatsApp chat with it; landlines are left as text.
+function waHtml(s){return String(s==null?'':s).replace(/(?<!\d)(?:\+?65[\s-]?)?([89]\d{3})[\s-]?(\d{4})(?!\d)/g,(m,a,b)=>'<a class="wal" href="https://wa.me/65'+a+b+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open WhatsApp chat">'+m+'</a>');}
 function phoneRowsHtml(r){
   const segs=[r.tel,r.hp].filter(Boolean).join(' / ').split(/\s*\/\s*/).map(s=>s.trim()).filter(Boolean);
   const land=[],mob=[],seen={};
@@ -2208,8 +2212,8 @@ function phoneRowsHtml(r){
     if(seen[d])return;seen[d]=1;
     cur=/^[89]/.test(d)?mob:land;cur.push(s);
   });
-  const row=(ic,a)=>a.length?`<div class="drow">${ic}<span>${a.join(' / ')}</span></div>`:'';
-  return row(pIco(),land)+row(mobIco(),mob);
+  const row=(ic,a,wa)=>a.length?`<div class="drow">${ic}<span>${(wa?a.map(waHtml):a).join(' / ')}</span></div>`:'';
+  return row(pIco(),land)+row(mobIco(),mob,true);
 }
 function pIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13.5 19.79 19.79 0 0 1 1.61 5 2 2 0 0 1 3.6 3h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 10.6a16 16 0 0 0 6 6l.9-.9a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 18z"/></svg>`;}
 function mIco(){return`<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,12 2,6"/></svg>`;}
@@ -2346,7 +2350,7 @@ function render(){
         <td class="${nfa?'nfa-name':''}" style="${nfa?'':namColor}"><input type="checkbox" class="selcb" ${emailSel.has(r.id)?'checked':''} onclick="toggleEmailSel(${r.id},this)" title="Select to email" style="vertical-align:middle;margin-right:7px" />${nfa?'✕ ':''}${r.company}${nfa?` <span style="font-size:10px;background:#ffe3ef;color:#c2185b;border:1px solid #f8b5d0;border-radius:6px;padding:1px 6px;vertical-align:middle;font-weight:600">Not for quote</span>`:noq?` <span style="font-size:10px;background:#fdeaea;color:#a02020;border:1px solid #f5a5a5;border-radius:6px;padding:1px 6px;vertical-align:middle;font-weight:400">✕ No quote</span>`:''}${mailFlagHtml(r.id)?' '+mailFlagHtml(r.id):''}</td>
         <td style="font-size:11px;color:var(--tx2)">${r.trade}</td>
         <td>${r.contact||'—'}</td>
-        <td style="font-size:11px">${ph||'—'}</td>
+        <td style="font-size:11px">${ph?waHtml(ph):'—'}</td>
         <td class="wrap">${em||'—'}</td>
         <td style="font-size:10.5px;color:var(--tx3);font-style:italic;white-space:pre-wrap">${r.remark||''}</td>
         ${cbTd(inv,'invDate','#1a56a0',st.invDate||'')}
@@ -3687,7 +3691,8 @@ function mailSigInfo(body,marks){
   const seen={};
   own.filter(l=>l.trim()).slice(-18).forEach(l0=>{
     // a number hidden inside a link (the WhatsApp icon's https://wa.me/6587952118) is not written in the mail and is not the sender's own
-    const l=l0.replace(/<?\bhttps?:\/\/[^\s>]*>?/gi,' ');
+    // ...nor is one hidden in a picture's id: Outlook writes the signature logo as [cid:c5a8ffb2-28e0-44d1-8098-7981e2ed7802]
+    const l=l0.replace(/<?\bhttps?:\/\/[^\s>]*>?/gi,' ').replace(/\[?\bcid:[^\s\]]*\]?/gi,' ').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,' ');
     const re=/(?<!\d)(?:\+?65[\s-]?)?([3689]\d{3})[\s-]?(\d{4})(?!\d)/g;let m,prevEnd=0,prevFax=false;
     while((m=re.exec(l))){
       const before=l.slice(Math.max(prevEnd,m.index-18),m.index);
@@ -3702,7 +3707,7 @@ function mailSigInfo(body,marks){
       if((faxish&&!telish)||(marks.rej&&marks.rej[d])||seen[d])continue;
       seen[d]=1;
       // a mobile (8/9…) or a clearly labelled telephone is safe; a bare landline-type number (or "Tel/Fax:") could be a fax → ask
-      nums.push({n,label,kind:(telish&&!faxish)||/^[89]/.test(m[1])?'ok':'hold'});
+      nums.push({n,label,line:l0.trim().slice(0,160),kind:(telish&&!faxish)||/^[89]/.test(m[1])?'ok':'hold'});
     }
   });
   return nums;
@@ -3820,8 +3825,8 @@ function mailLearn(m,r,body,mine){
     const f=/^[89]/.test(d)?'hp':'tel',old=val[f];
     const lab=(f==='hp'&&phoneName)?n+' ('+phoneName+')':n; // mobile numbers carry the sender's name beside them
     val[f]=old?old+' / '+lab:lab;
-    const ex=ch.find(c=>c.field===f);
-    if(ex)ex.new=val[f];else ch.push({field:f,old:old,new:val[f]});
+    const ex=ch.find(c=>c.field===f), srcTxt=n+' ← "'+(info.find(x=>x.n===n)||{}).line+'"';
+    if(ex){ex.new=val[f];ex.src=(ex.src||[]).concat(srcTxt);}else ch.push({field:f,old:old,new:val[f],src:[srcTxt]});
   });
   return ch;
 }
@@ -4190,7 +4195,7 @@ async function checkMail(interactive){
       (ch.holds||[]).forEach(hd=>{if(mailAddHold(L.id,hd,L.msg))nHold++;});
       ch.forEach(c=>{
         rec[c.field]=c.new;nChanged++;
-        mailChanges.push({key:L.msg.id+'|'+L.id+'|'+c.field,id:L.id,field:c.field,old:c.old,new:c.new,from:L.msg.from,subject:L.msg.subject,date:L.msg.date,msgId:L.msg.id});
+        mailChanges.push({key:L.msg.id+'|'+L.id+'|'+c.field,id:L.id,field:c.field,old:c.old,new:c.new,from:L.msg.from,subject:L.msg.subject,date:L.msg.date,msgId:L.msg.id,src:c.src||[]});
       });
       doneL[L.msg.id]=1;
     }
@@ -4302,7 +4307,7 @@ function showMailPanel(ticks,info){
   if(info)h+='<div style="color:var(--tx2,#666);margin-bottom:10px">Looked at '+info.scanned+' emails from the last '+info.days+' days.</div>';
   if(info&&info.skipped&&info.skipped.length)h+='<div style="background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px"><b style="color:#9a4b00">Sent emails NOT ticked — and why ('+info.skipped.length+')</b>'+info.skipped.map(s=>'<div style="margin-top:3px"><b>'+mEsc(recLabel(s.id))+'</b> — '+mEsc(s.why)+'<div style="color:var(--tx3,#888);font-size:11.5px">“'+mEsc(s.subject)+'”</div></div>').join('')+'</div>';
   h+='<div style="font-weight:600;margin:8px 0 4px;color:#17622b;display:flex;justify-content:space-between;align-items:center"><span>✎ Contact details updated from emails — please confirm ('+mailChanges.length+')</span>'+(mailChanges.length>1?'<button class="btn" onclick="mailConfirmAll()">✔ Confirm all</button>':'')+'</div>';
-  h+=mailChanges.length?mailChanges.map(c=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(c.id))+'</b> — '+MAIL_FLD[c.field]+'<div style="font-size:12.5px;margin-top:2px"><span style="color:#a02020;text-decoration:line-through">'+mEsc(c.old||'(empty)')+'</span> → <b style="color:#17622b">'+mEsc(c.new||'(removed)')+'</b></div><div style="color:var(--tx3,#888);font-size:11.5px">from '+mEsc(c.date)+' · '+mEsc(c.from)+' · “'+mEsc(c.subject)+'”</div><div style="margin-top:4px"><button class="btn" onclick="mailChangeConfirm(\''+mEsc(c.key)+'\')">✔ Confirm</button> <button class="btn" onclick="mailChangeUndo(\''+mEsc(c.key)+'\')">↶ Undo</button> <button class="btn" onclick="mailShow('+c.id+')">Show this company</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing waiting.</div>';
+  h+=mailChanges.length?mailChanges.map(c=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(c.id))+'</b> — '+MAIL_FLD[c.field]+'<div style="font-size:12.5px;margin-top:2px"><span style="color:#a02020;text-decoration:line-through">'+mEsc(c.old||'(empty)')+'</span> → <b style="color:#17622b">'+mEsc(c.new||'(removed)')+'</b></div><div style="color:var(--tx3,#888);font-size:11.5px">from '+mEsc(c.date)+' · '+mEsc(c.from)+' · “'+mEsc(c.subject)+'”</div>'+((c.src&&c.src.length)?'<div style="color:#555;font-size:11.5px;margin-top:2px">read from: '+c.src.map(mEsc).join(' · ')+'</div>':'')+'<div style="margin-top:4px"><button class="btn" onclick="mailChangeConfirm(\''+mEsc(c.key)+'\')">✔ Confirm</button> <button class="btn" onclick="mailChangeUndo(\''+mEsc(c.key)+'\')">↶ Undo</button> <button class="btn" onclick="mailShow('+c.id+')">Show this company</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing waiting.</div>';
   if(mailHolds.length){
     h+='<div style="font-weight:600;margin:12px 0 4px;color:#9a4b00">❓ Phone numbers to confirm — NOT added yet ('+mailHolds.length+')</div>'
       +'<div style="font-size:11.5px;color:var(--tx3,#888);margin-bottom:4px">These landline-type numbers had no clear label, so they might be a fax. Your answer is remembered: the word or icon before the number is learned, so the same kind is handled by itself next time.</div>'
