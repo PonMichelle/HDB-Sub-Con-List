@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-07f</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-07g</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3551,7 +3551,7 @@ function mailAddendumNums(subj){
 }
 const MAIL_ADDENDUM=/\b(addend|corrigend)/i;
 function mailMatch(msgs,ctx,mode){
-  const proj=mailNorm(ctx.projectName),ticks=[],flags=[],threads=[],learn=[],skipped=[],pend={},tm=ctx.threadMap||{};
+  const proj=mailNorm(ctx.projectName),ticks=[],flags=[],threads=[],learn=[],skipped=[],skippedIn=[],pend={},tm=ctx.threadMap||{};
   const byEmail=new Map(),byDom=new Map();
   ctx.records.forEach(r=>{
     mailEmails(r.email).forEach(e=>{
@@ -3587,6 +3587,7 @@ function mailMatch(msgs,ctx,mode){
     let exact=[];others.forEach(e=>{exact=exact.concat(byEmail.get(e)||[]);});exact=uniq(exact);
     let dom=[];others.forEach(e=>{const d=e.split('@')[1];dom=dom.concat(byDom.get(d)||[]);});dom=uniq(dom).filter(r=>exact.indexOf(r)<0);
     const st=id=>ctx.statusMap[id]||{};
+    const sk=(r,why)=>{if(why)skippedIn.push({id:r.id,why,subject:m.subject,from:m.from,date:m.date});};
     const flag=(r,why,x)=>flags.push(Object.assign({id:r.id,why,msgId:m.id,subject:m.subject,from:m.from,date:m.date},x||{}));
     if(mode==='out'){
       if(!titleOk||otherProj||!exact.length)return;
@@ -3633,8 +3634,9 @@ function mailMatch(msgs,ctx,mode){
         if((ctx.otherProjects||[]).some(p=>p&&p.length>=3&&subj.indexOf(p)>=0))return; // the subject names ANOTHER of your projects: not about this one, nothing to check
         open.forEach(r=>flag(r,'Reply from this company, but the subject doesn’t contain the project title'));return;
       }
-      if(otherProj)return;   // it is about that other project, not this one
+      if(otherProj){c.forEach(r=>sk(r,'the subject also contains the name of another of your projects, which includes this project’s name — counted as a reply about that project'));return;}   // it is about that other project, not this one
       if(!open.length){
+        c.forEach(r=>{const s=st(r.id);sk(r,s.qrcDate?'Quotation received is already ticked':s.noqDate?'Not Quote is already ticked':!s.invDate?'this company is not marked Invited in this project yet — tick Invitation first (or use the button under “Needs your check”)':r.nfa?'the card is marked Not for ask quote':'');});
         const un=c.filter(r=>!st(r.id).invDate&&!st(r.id).noqDate&&!st(r.id).qrcDate&&!r.nfa);
         if(un.length&&c.every(r=>!st(r.id).qrcDate&&!st(r.id).noqDate))un.slice(0,1).forEach(r=>flag(r,'Replied with the project title, but this company is not marked Invited',{kind:'uninvited',decline:MAIL_DECLINE.test((m.subject||'')+' '+(m.snippet||'')),sentDate:(m.threadId&&tm[m.threadId]&&tm[m.threadId].date)||''}));
         return;
@@ -3648,8 +3650,9 @@ function mailMatch(msgs,ctx,mode){
       return;
     }
     if(dom.length&&titleOk){dom.filter(invited).forEach(r=>flag(r,'Reply with the project title from a different address at this company'));}
+    else if(titleOk&&!otherProj&&!dom.length)skippedIn.push({id:0,why:'the sender’s address is not in any card, so the reply cannot be matched to a company — add that address to the company’s Email box (Edit on the card)',subject:m.subject,from:m.from,date:m.date});
   });
-  return {ticks,flags,threads,learn,skipped};
+  return {ticks,flags,threads,learn,skipped,skippedIn};
 }
 
 // ── Learn contact details from a subcontractor's reply ───────────────
@@ -4296,7 +4299,8 @@ async function checkMail(interactive){
     const nFlag=Object.keys(mailFlags).length;
     const wantPanel=interactive||_mailShowWhenDone;_mailShowWhenDone=false;
     const skippedAd=[];rOut.skipped.forEach(x=>{if(!skippedAd.some(y=>y.id===x.id&&y.why===x.why))skippedAd.push(x);});
-    if(wantPanel)showMailPanel(ticks,{scanned:inbox.length+sent.length,days,skipped:skippedAd});
+    const skippedRx=[];(rIn.skippedIn||[]).forEach(x=>{if(!skippedRx.some(y=>y.id===x.id&&y.why===x.why&&y.subject===x.subject))skippedRx.push(x);});
+    if(wantPanel)showMailPanel(ticks,{scanned:inbox.length+sent.length,days,skipped:skippedAd,skippedIn:skippedRx});
     else if(skippedAd.length)toast(skippedAd.length+' sent email'+(skippedAd.length>1?'s':'')+' not ticked — press ✉ Check mail to see why');
     if(!wantPanel&&(ticks.length||nFlag||nChanged||nHold))toast('Mail check: ticked '+ticks.length+(nHold?', '+nHold+' number'+(nHold>1?'s':'')+' to confirm ❓':'')+(nChanged?', updated '+nChanged+' contact detail'+(nChanged>1?'s':'')+' ✎':'')+(nFlag?', '+nFlag+' to check ✉':''));
   }catch(e){
@@ -4308,6 +4312,12 @@ async function checkMail(interactive){
   _mailBusy=false;if(btn){btn.disabled=false;btn.innerHTML=btnHtml0||'✉ Check mail';}
   if(retryLoud)checkMail(true);
 }
+// Forget the "already read" list of this project (ticks already made stay; only boxes still empty can be ticked) and check again.
+function mailReread(){
+  try{localStorage.removeItem(mpKey());localStorage.removeItem('mlast3_'+MY_PFX+'_'+currentProject.id);}catch(e){} // no "last checked" date → looks back 21 days
+  const o=document.getElementById('mailPanel');if(o)o.remove();
+  checkMail(true);
+}
 function recLabel(id){const r=records.find(x=>x.id===+id);return r?(r.company+' — '+r.trade):('#'+id);}
 function showMailPanel(ticks,info){
   let o=document.getElementById('mailPanel');if(o)o.remove();
@@ -4318,6 +4328,8 @@ function showMailPanel(ticks,info){
   let h='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:760px;width:100%;max-height:88vh;overflow:auto;padding:18px 20px;font-size:13px;box-shadow:0 10px 40px rgba(0,0,0,.3)">';
   h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:15px">✉ Mail check — '+mEsc(currentProject?currentProject.name:'')+'</b><button class="btn" onclick="document.getElementById(\'mailPanel\').remove()">Close</button></div>';
   if(info)h+='<div style="color:var(--tx2,#666);margin-bottom:10px">Looked at '+info.scanned+' emails from the last '+info.days+' days.</div>';
+  if(info)h+='<div style="margin-bottom:10px"><button class="btn" onclick="mailReread()" title="Forget which emails were already read for this project and read the last '+(info.days||21)+' days again. Nothing already ticked is changed.">↻ Read mail again</button> <span style="color:var(--tx3,#888);font-size:11.5px">use this if a reply you expected was not ticked</span></div>';
+  if(info&&info.skippedIn&&info.skippedIn.length)h+='<div style="background:#eef4ff;border:1px solid #c5d6f5;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px"><b style="color:#1a56a0">Replies received but NOT ticked — and why ('+info.skippedIn.length+')</b>'+info.skippedIn.map(s=>'<div style="margin-top:3px"><b>'+mEsc(s.id?recLabel(s.id):(s.from||'unknown sender'))+'</b> — '+mEsc(s.why)+'<div style="color:var(--tx3,#888);font-size:11.5px">'+mEsc(s.date||'')+' · “'+mEsc(s.subject)+'”</div></div>').join('')+'</div>';
   if(info&&info.skipped&&info.skipped.length)h+='<div style="background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px"><b style="color:#9a4b00">Sent emails NOT ticked — and why ('+info.skipped.length+')</b>'+info.skipped.map(s=>'<div style="margin-top:3px"><b>'+mEsc(recLabel(s.id))+'</b> — '+mEsc(s.why)+'<div style="color:var(--tx3,#888);font-size:11.5px">“'+mEsc(s.subject)+'”</div></div>').join('')+'</div>';
   h+='<div style="font-weight:600;margin:8px 0 4px;color:#17622b;display:flex;justify-content:space-between;align-items:center"><span>✎ Contact details updated from emails — please confirm ('+mailChanges.length+')</span>'+(mailChanges.length>1?'<button class="btn" onclick="mailConfirmAll()">✔ Confirm all</button>':'')+'</div>';
   h+=mailChanges.length?mailChanges.map(c=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(c.id))+'</b> — '+MAIL_FLD[c.field]+'<div style="font-size:12.5px;margin-top:2px"><span style="color:#a02020;text-decoration:line-through">'+mEsc(c.old||'(empty)')+'</span> → <b style="color:#17622b">'+mEsc(c.new||'(removed)')+'</b></div><div style="color:var(--tx3,#888);font-size:11.5px">from '+mEsc(c.date)+' · '+mEsc(c.from)+' · “'+mEsc(c.subject)+'”</div>'+((c.src&&c.src.length)?'<div style="color:#555;font-size:11.5px;margin-top:2px">read from: '+c.src.map(mEsc).join(' · ')+'</div>':'')+'<div style="margin-top:4px"><button class="btn" onclick="mailChangeConfirm(\''+mEsc(c.key)+'\')">✔ Confirm</button> <button class="btn" onclick="mailChangeUndo(\''+mEsc(c.key)+'\')">↶ Undo</button> <button class="btn" onclick="mailShow('+c.id+')">Show this company</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing waiting.</div>';
