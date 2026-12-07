@@ -1116,7 +1116,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-04h</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-07b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3507,9 +3507,13 @@ const MAIL_DECLINE_SURE=new RegExp([
   "\\b(?:will|shall|would)\\s+not\\s+be\\s+(?:quoting|submitting|tendering|bidding)",
   // "unable to assist / help / proceed" is how many firms say no ("We sincerely apologize we are unable to assist at this point of time").
   // The "un"/"not" in front is REQUIRED: "we are able to quote" must not count as a refusal.
-  "\\b(?:unable|not\\s+able)\\s+to\\s+(?:quote|submit|tender|offer|bid|participate|assist|help|support|proceed|accommodate|undertake|take\\s+(?:up|on)|price|pursue|entertain)\\b",
-  "\\b(?:cannot|can\\s?not|can'?t)\\s+(?:quote|submit|tender|offer|bid|participate|assist|help|proceed|accommodate|undertake|take\\s+(?:up|on))\\b",
-  "\\bapologi[sz]e[^.!?]{0,80}?(?:unable|cannot|can'?t|not\\s+able)\\b",
+  "\\b(?:unable|not\\s+(?:be\\s+)?able)\\s+to\\s+(?:quote|submit|tender|offer|bid|participate|assist|help|support|proceed|accommodate|undertake|take\\s+(?:up|on)|price|pursue|entertain|(?:provide|give|extend)\\s+(?:you\\s+)?(?:a\\s+|any\\s+|our\\s+)?(?:competitive\\s+)?(?:quote|quotation|price|pricing|offer))\\b",
+  // "this project is not within our area of expertise" - the PROJECT has to be the subject, because
+  // "cable testing is not in our scope" is an exclusion inside a genuine quotation
+  "\\b(?:this|the)\\s+(?:project|tender|enquiry|invitation|job|works|scope(?:\\s+of\\s+works?)?(?:\\s+involved)?)\\s+(?:is|are|seems?|looks?)?\\s*(?:probably\\s+|possibly\\s+|likely\\s+)?(?:not\\s+(?:quite\\s+)?(?:within|in)|outside(?:\\s+of)?|beyond)\\s+(?:of\\s+)?our\\s+(?:\\w+\\s+){0,2}?(?:area|field|scope|expertise|capabilit|capacit|speciali[sz]|line\\s+of)",
+  "\\bnot\\s+(?:our|a)\\s+(?:area|field|line)\\s+of\\s+(?:expertise|business|work|speciali[sz]ation)",
+  "\\b(?:do|does)\\s+not\\s+have\\s+(?:the\\s+)?(?:capacity|resources|manpower|bandwidth)\\s+to\\s+(?:quote|tender|bid|take|handle|undertake|participate)",
+  "\\b(?:cannot|can\\s?not|can'?t)\\s+(?:quote|submit|tender|offer|bid|participate|assist|help|proceed|accommodate|undertake|take\\s+(?:up|on))\\b",  "\\bapologi[sz]e[^.!?]{0,80}?(?:unable|cannot|can'?t|not\\s+able)\\b",
   "\\bunfortunately[^.!?]{0,60}?(?:unable|cannot|can'?t|not\\s+able|not\\s+(?:be\\s+)?(?:quoting|submitting|tendering|participating))",
   // what is declined has to be said: "we decline any request for further
   // discount" is a negotiating line in a reply that DOES carry a price
@@ -3517,7 +3521,7 @@ const MAIL_DECLINE_SURE=new RegExp([
   "\\bdeclin(?:e|ing)\\s+(?:this|the|your)\\s+(?:invitation|enquiry|tender|project|opportunity)",
   "\\bregret\\s+(?:to\\s+inform|to\\s+advise|that|we)[^.!?]{0,70}?(?:unable|cannot|can'?t|not\\s+able|no\\s+quote|not\\s+quoting|decline)",
   "\\bnot\\s+(?:interested|keen)\\s+(?:to|in)\\s+(?:quote|quoting|tender|tendering|bid|participate)",
-  "\\b(?:pass|passing)\\s+(?:on\\s+)?th(?:is|e)\\s+(?:one|project|tender|enquiry|invitation)",
+  "\\b(?:pass|passing)\\s+(?:on\\s+)?(?:th(?:is|e)|your)\\s+(?:one|project|tender|enquiry|invitation|opportunity|rfq|request|job|scope)",
   "\\bgive\\s+(?:this\\s+(?:one|project|tender)\\s+)?a\\s+miss\\b"
 ].join("|"),"i");
 // Only the firm's OWN words in a reply, with the older mail they quoted back
@@ -3681,7 +3685,9 @@ function mailSigInfo(body,marks){
   const TELMARK=/\b(tel|telephone|phone|mobile|mob|handphone|hp|h\/p|did|ddi|direct|office|off|whatsapp|call|dial)\b|\b[tmdo]\s*[:.]|[☎☏✆\u{1F4DE}\u{1F4F1}\u{1F4F2}]/iu;
   marks=marks||{fax:[],tel:[],rej:{}};
   const seen={};
-  own.filter(l=>l.trim()).slice(-18).forEach(l=>{
+  own.filter(l=>l.trim()).slice(-18).forEach(l0=>{
+    // a number hidden inside a link (the WhatsApp icon's https://wa.me/6587952118) is not written in the mail and is not the sender's own
+    const l=l0.replace(/<?\bhttps?:\/\/[^\s>]*>?/gi,' ');
     const re=/(?<!\d)(?:\+?65[\s-]?)?([3689]\d{3})[\s-]?(\d{4})(?!\d)/g;let m,prevEnd=0,prevFax=false;
     while((m=re.exec(l))){
       const before=l.slice(Math.max(prevEnd,m.index-18),m.index);
@@ -3831,6 +3837,47 @@ function mailBodyText(p){
   })(p);
   if(plain)return plain;
   return html.replace(/<img[^>]*\balt=["']([^"']*)["'][^>]*>/gi,' $1 ') /* an icon's alt text ("Fax", "Phone") tells a fax number from a telephone */.replace(/<(br|\/p|\/div|\/tr|\/li)[^>]*>/gi,'\n').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/[ \t]+/g,' ');
+}
+// ── "He/she has left the company — please contact …" ──────────────────
+// Reads the reply's own words (quoted older mail cut away) and returns null, or
+// {self, goneName, fromEmail, fromName, people:[{email,name}]}
+//   self     = the sender is the person who left (auto-reply from their mailbox, "I have left")
+//   goneName = the name in "John Tan has left"
+//   people   = replacement contacts whose email address is written in the reply
+const MAIL_LEFT=/\b(?:(?:is|am|are|was)\s+no\s+longer\s+(?:with|at|working|employed|part\s+of|in\s+(?:the\s+)?(?:company|service|employ))|(?:has|have|had|i'?ve|he'?s|she'?s)\s+(?:already\s+)?(?:left|resigned)|resigned\s+from|ceased\s+(?:to\s+be\s+)?(?:employed|working)|last\s+day\s+(?:of\s+work\s+)?(?:with|at)|no\s+longer\s+(?:be\s+)?(?:working|employed|with\s+(?:the|this|us))|left\s+(?:the\s+(?:company|firm|organi[sz]ation)|our\s+company))/i;
+const MAIL_TITLES=/^(mr|ms|mrs|mdm|miss|dr|madam|sir|encik|en|cik)$/;
+const MAIL_STOPNAME=/^(the|our|this|that|there|it|he|she|we|they|you|i|who|everyone|all|please|kindly|dear|hi|hello|thank|thanks|regards|unfortunately|sorry|note|notice|attention|contact|email)$/i;
+function mailNameToks(s){return mailNorm(s).split(' ').filter(t=>t.length>=2&&!MAIL_TITLES.test(t));}
+function mailLeftInfo(own,subject,fromStr,company){
+  own=String(own||'').slice(0,2500);
+  if(!MAIL_LEFT.test(own))return null;
+  const from=mailParseFrom(fromStr);
+  const fromToks=mailNameToks(from.name).concat(mailNameToks((from.email.split('@')[0]||'').replace(/[._-]+/g,' ')));
+  const auto=/automatic reply|auto.?reply|out of office/i.test(subject||'');
+  const NAME="((?:(?:Mr|Ms|Mrs|Mdm|Miss|Dr)\\.?\\s+)?[A-Z][A-Za-z.'’-]+(?:\\s+[A-Z][A-Za-z.'’-]+){0,3})";
+  let gone='';
+  const gm=own.match(new RegExp(NAME+"\\s+(?:has|have|had|is|was)\\s+(?:already\\s+)?(?:left|resigned|no\\s+longer)"));
+  if(gm&&!MAIL_STOPNAME.test(gm[1].trim()))gone=gm[1].trim();
+  const first=/\b(?:i\s+(?:am|have|had)|i'?ve|my\s+last\s+day)\b[^.\n]{0,25}\b(?:no\s+longer|left|resigned|last\s+day)/i.test(own);
+  let self=first;
+  if(gone&&!first){const gt=mailNameToks(gone);self=gt.some(t=>fromToks.indexOf(t)>=0);}
+  else if(!gone&&!first&&auto)self=true;
+  if(!gone&&!self)return null;
+  const people=[];
+  mailEmails(own).forEach(e=>{
+    const d=e.split('@')[1]||'';
+    if(self&&e===from.email)return;
+    if(d==='weehur.com.sg'||/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)/.test(e)||mailJunkAddr(e)||MAIL_FREE.test(d))return;
+    if(people.some(p=>p.email===e))return;
+    const i=own.toLowerCase().indexOf(e),before=own.slice(Math.max(0,i-70),i);
+    const m=before.match(new RegExp(NAME+"[\\s,(<:@\\-–]*(?:at|on|via|email|e-mail|mail|tel|contact)?[\\s,(<:@\\-–]*$"));
+    let nm=m?m[1].trim():'';
+    for(let k=0;k<4;k++)nm=nm.replace(/^(?:please|kindly|contact|email|reach|liaise|write|direct|refer|forward|attention|attn|his|her|colleague|replacement|successor|new|now|handled|handling|taken|over|by|with|to|mr|ms|mrs|mdm|miss|dr)\.?\s+/i,'');
+    if(!nm||MAIL_STOPNAME.test(nm))nm='';
+    if(!nm){const lp=e.split('@')[0];if(/^[a-z]{2,}[._-][a-z]{2,}$/.test(lp))nm=lp.split(/[._-]/).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');}
+    people.push({email:e,name:mailGoodName(nm,company)});
+  });
+  return {self,goneName:gone,fromEmail:from.email,fromName:from.name,people};
 }
 // Does a reply actually carry a quotation? Only then is "Quotation received" ticked.
 // Evidence = a document attached (pdf / excel / word / zip ... - not a signature picture), or a price written in their own words.
@@ -4073,6 +4120,63 @@ async function checkMail(interactive){
         });
       }
     }catch(e){console.warn('bounce check:',e&&e.message||e);}
+    // ── "this person has left the company — please contact …": take the leaver out, put the new contact in ──
+    // Needs the sender's address to be in a card. Nothing is removed unless an email address is still left on the card
+    // afterwards (otherwise it goes under "Needs your check"). Every change is listed with ↶ Undo.
+    try{
+      const PRE=/no longer|has left|have left|had left|resign|ceased|last day|left the|left our|moved on/i;
+      for(const m of inbox.filter(x=>!doneL[x.id]&&PRE.test((x.subject||'')+' '+(x.snippet||''))).slice(0,15)){
+        const from=mailParseFrom(m.from);
+        const recs=records.filter(r=>mailEmails(r.email).indexOf(from.email)>=0);
+        if(!recs.length)continue;
+        let txt='';try{const full=await gmailApi('messages/'+m.id+'?format=full',tok);txt=mailBodyText(full.payload);}catch(e){continue;}
+        doneL[m.id]=1;
+        const info=mailLeftInfo(mailNewText(txt),m.subject,m.from,recs[0].company);
+        if(!info)continue;
+        if(info.self&&MAIL_NONAME.test((from.email.split('@')[0]||'').replace(/[._-]+/g,' ')))continue;
+        recs.forEach(r=>{
+          const sep=/;/.test(r.email||'')?'; ':', ';
+          let goneToks=mailNameToks(info.goneName).concat(info.self?mailNameToks(info.fromName):[]);
+          let goneE=[];
+          if(info.self)goneE=[info.fromEmail];
+          else if(goneToks.length){
+            goneE=mailEmails(r.email).filter(e=>e!==info.fromEmail&&goneToks.every(t=>mailNorm(e.split('@')[0]).split(' ').join('').indexOf(t)>=0));
+            if(goneE.length>1)goneE=[];
+          }
+          const newP=info.people.slice();
+          if(!info.self&&!newP.some(p=>p.email===info.fromEmail))newP.push({email:info.fromEmail,name:mailGoodName(info.fromName,r.company)});
+          const list=String(r.email||'').split(/[;,]/).map(s=>s.trim()).filter(Boolean);
+          const keep=list.filter(e=>goneE.indexOf(mailEmails(e)[0]||e.toLowerCase())<0);
+          const have=keep.map(e=>mailEmails(e)[0]||'');
+          const add=newP.map(p=>p.email).filter((e,i,a)=>have.indexOf(e)<0&&a.indexOf(e)===i);
+          const why='Email says '+(info.goneName||info.fromName||info.fromEmail)+' has left the company';
+          if(!keep.length&&!add.length){
+            if(!mailFlags[r.id])mailFlags[r.id]={id:r.id,why:why+', but gives no new contact — nothing was removed. Please check.',msgId:m.id,subject:m.subject,from:m.from,date:m.date,kind:'left'};
+            return;
+          }
+          const chg=(field,nv)=>{
+            if(String(nv)===String(r[field]||''))return;
+            mailChanges.push({key:m.id+'|'+r.id+'|'+field,id:r.id,field,old:r[field]||'',new:nv,from:why,subject:m.subject,date:m.date,msgId:m.id});
+            r[field]=nv;nChanged++;
+          };
+          chg('email',keep.concat(add).join(sep));
+          // names
+          const entries=String(r.contact||'').split(/\s*[\/;,]\s*/).map(s=>s.trim()).filter(Boolean);
+          const subset=(a,b)=>a.length&&a.every(t=>b.indexOf(t)>=0);
+          let ent=entries.filter(e=>{const t=mailNameToks(e);return !(goneToks.length&&t.length&&(subset(t,goneToks)||subset(goneToks,t)));});
+          let con=ent.join(' / ');
+          newP.forEach(p=>{if(p.name&&!mailNameKnown(con,p.name))con=con?con+' / '+p.name:p.name;});
+          if(entries.length||con)chg('contact',con);
+          // numbers that carry the leaver's name:  8085 7540 (Win)
+          ['tel','hp'].forEach(f=>{
+            if(!r[f]||!goneToks.length)return;
+            const segs=String(r[f]).split(/\s*\/\s*/).filter(Boolean);
+            const kept=segs.filter(sg=>{const pm=sg.match(/\(([^)]*)\)/);if(!pm)return true;const t=mailNameToks(pm[1]);return !(t.length&&(subset(t,goneToks)||subset(goneToks,t)));});
+            if(kept.length!==segs.length)chg(f,kept.join(' / '));
+          });
+        });
+      }
+    }catch(e){console.warn('left-company check:',e&&e.message||e);}
     const rLearn=mailMatch(inbox.filter(m=>!doneL[m.id]).sort((a,b)=>a.date<b.date?-1:1),ctx,'in');
     // every reply fetched here is kept, so the decline check below does not
     // ask Gmail for the same message a second time
