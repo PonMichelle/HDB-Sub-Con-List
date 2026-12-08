@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-08e</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-08f</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3722,7 +3722,7 @@ function mailSigInfo(body,marks){
       if((faxish&&!telish)||(marks.rej&&marks.rej[d])||seen[d])continue;
       seen[d]=1;
       // a mobile (8/9…) or a clearly labelled telephone is safe; a bare landline-type number (or "Tel/Fax:") could be a fax → ask
-      nums.push({n,label,line:l0.trim().slice(0,160),kind:(telish&&!faxish)||/^[89]/.test(m[1])?'ok':'hold'});
+      nums.push({n,label,full:l,line:l0.trim().slice(0,160),kind:(telish&&!faxish)||/^[89]/.test(m[1])?'ok':'hold'});
     }
   });
   return nums;
@@ -3838,7 +3838,15 @@ function mailLearn(m,r,body,mine){
     const d=n.replace(/\D/g,'');if(have.indexOf(d)>=0)return;
     have+=d;
     const f=/^[89]/.test(d)?'hp':'tel',old=val[f];
-    const lab=(f==='hp'&&phoneName)?n+' ('+phoneName+')':n; // mobile numbers carry the sender's name beside them
+    // "My Sales Manager, Adrian Ng, … will follow up. Feel free to contact him directly at 8228 7333": the number is HIS, not the writer's
+    const xi=info.find(x=>x.n===n)||{};
+    let owner=phoneName;
+    if(xi.full&&/\b(?:contact|reach|call|text|whatsapp)\s+(?:him|her|them)\b|\b(?:his|her)\s+(?:number|mobile|hp|phone|direct|line)\b/i.test(xi.full)){
+      const om=xi.full.match(/\b(?:[Mm]anager|[Ee]xecutive|[Ee]ngineer|[Rr]epresentative|[Cc]olleague|[Dd]irector|[Oo]fficer|[Ss]upervisor|[Pp]erson[- ]in[- ]charge|PIC|pic)\s*,?\s+(?:(?:Mr|Ms|Mrs|Mdm|Miss|Dr)\.?\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b/);
+      const on=om?mailGoodName(om[1],r.company):'';
+      if(on&&!mailNameKnown(on,phoneName))owner=on;
+    }
+    const lab=(f==='hp'&&owner)?n+' ('+owner+')':n; // mobile numbers carry the owner's name beside them
     val[f]=old?old+' / '+lab:lab;
     const ex=ch.find(c=>c.field===f), srcTxt=n+' ← "'+(info.find(x=>x.n===n)||{}).line+'"';
     if(ex){ex.new=val[f];ex.src=(ex.src||[]).concat(srcTxt);}else ch.push({field:f,old:old,new:val[f],src:[srcTxt]});
