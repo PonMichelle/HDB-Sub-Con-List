@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-07g</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-08b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3622,6 +3622,14 @@ function mailMatch(msgs,ctx,mode){
     // a reply inside a thread that started with OUR email to a known company belongs to that company, whoever answers
     let threadHit=null;
     if(m.threadId&&tm[m.threadId]){threadHit=ctx.records.find(r=>r.id===tm[m.threadId].id)||null;if(threadHit)exact=uniq(exact.concat([threadHit]));}
+    // A NEW person at a company already in the directory (same company email domain, address not in any card yet):
+    // when the domain points to ONE card (or the subject names the trade), the reply is treated as that company's —
+    // it can tick the boxes, and the new address + name are added to the card (listed for confirmation).
+    if(!exact.length&&dom.length&&titleOk&&!otherProj){
+      const b=byTrade(dom,subj);
+      if(b.length===1)exact=[b[0]];
+      else skippedIn.push({id:b[0].id,why:'a new address at this company ('+(mailEmails(m.from)[0]||'')+') — the company has '+b.length+' cards (trades) and the subject doesn’t say which, so it was not matched. Add the address to the right card (Edit)',subject:m.subject,from:m.from,date:m.date});
+    }
     if(exact.length){
       let c=exact;const t=c.filter(r=>mailNorm(r.trade)&&subj.indexOf(mailNorm(r.trade))>=0);
       if(!t.length){const b=byTrade(c,subj);if(b.length<c.length)b.forEach(x=>t.push(x));}
@@ -3635,6 +3643,10 @@ function mailMatch(msgs,ctx,mode){
         open.forEach(r=>flag(r,'Reply from this company, but the subject doesn’t contain the project title'));return;
       }
       if(otherProj){c.forEach(r=>sk(r,'the subject also contains the name of another of your projects, which includes this project’s name — counted as a reply about that project'));return;}   // it is about that other project, not this one
+      // A later reply that really carries a quotation moves an earlier "Quotation received" date forward (the first tick may have
+      // come from a short "we will revert" mail). The caller keeps it only if a document / price is in the reply.
+      if(!MAIL_DECLINE.test((m.subject||'')+' '+(m.snippet||'')))
+        c.filter(r=>st(r.id).invDate&&st(r.id).qrcDate&&!st(r.id).noqDate&&st(r.id).qrcDate<m.date).forEach(r=>ticks.push({id:r.id,field:'qrcDate',date:m.date,msgId:m.id,subject:m.subject,move:true}));
       if(!open.length){
         c.forEach(r=>{const s=st(r.id);sk(r,s.qrcDate?'Quotation received is already ticked':s.noqDate?'Not Quote is already ticked':!s.invDate?'this company is not marked Invited in this project yet — tick Invitation first (or use the button under “Needs your check”)':r.nfa?'the card is marked Not for ask quote':'');});
         const un=c.filter(r=>!st(r.id).invDate&&!st(r.id).noqDate&&!st(r.id).qrcDate&&!r.nfa);
@@ -3666,7 +3678,7 @@ function mailParseFrom(s){
   return {name:name.replace(/\s+/g,' '),email};
 }
 function mailGoodName(n,company){
-  n=String(n||'').trim();
+  n=String(n||'').replace(/\s*\([^)]*\)\s*$/,'').replace(/\s+[|–-]\s+.*$/,'').trim(); // "Jeff GOH (Hafary)" → "Jeff GOH"; "Win Tan - CT Elevator" → "Win Tan"
   if(n.length<3||n.length>40||/[@\d]/.test(n)||MAIL_NONAME.test(n))return '';
   const a=mailNorm(n),c=mailNorm(company||'');
   if(c&&a&&(c.indexOf(a)>=0||a.indexOf(c)>=0))return ''; // that's the company name, not a person
@@ -3856,7 +3868,7 @@ const MAIL_LEFT=/\b(?:(?:is|am|are|was)\s+no\s+longer\s+(?:with|at|working|emplo
 const MAIL_TITLES=/^(mr|ms|mrs|mdm|miss|dr|madam|sir|encik|en|cik)$/;
 const MAIL_STOPNAME=/^(the|our|this|that|there|it|he|she|we|they|you|i|who|everyone|all|please|kindly|dear|hi|hello|thank|thanks|regards|unfortunately|sorry|note|notice|attention|contact|email)$/i;
 function mailNameToks(s){return mailNorm(s).split(' ').filter(t=>t.length>=2&&!MAIL_TITLES.test(t));}
-function mailLeftInfo(own,subject,fromStr,company){
+function mailLeftInfo(own,subject,fromStr,company,hdrEmails){
   own=String(own||'').slice(0,2500);
   if(!MAIL_LEFT.test(own))return null;
   const from=mailParseFrom(fromStr);
@@ -3885,6 +3897,17 @@ function mailLeftInfo(own,subject,fromStr,company){
     if(!nm){const lp=e.split('@')[0];if(/^[a-z]{2,}[._-][a-z]{2,}$/.test(lp))nm=lp.split(/[._-]/).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');}
     people.push({email:e,name:mailGoodName(nm,company)});
   });
+  // The replacement is often only NAMED in the text ("our sales representative, Stanley, will follow up") while his address
+  // sits in the To / Cc line of the same mail: pair the name with the address (same company domain) whose first part matches.
+  const dm0=from.email.split('@')[1]||'';
+  const NM2=/\b(?:representatives?|colleagues?|executives?|managers?|engineers?|person[- ]in[- ]charge|pic|replacement|successor|taken\s+over\s+by|take\s+over|handled\s+by|follow[- ]?up(?:\s+with|\s+by)?|contact|liaise\s+with|reach)\b[^.\n]{0,25}?\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/g;
+  let mm;
+  while((mm=NM2.exec(own))){
+    const nm=mm[1].trim(),tok=nm.split(/\s+/)[0].toLowerCase();
+    if(tok.length<3||MAIL_STOPNAME.test(tok)||!mailGoodName(nm,company))continue;
+    const e=(hdrEmails||[]).find(x=>x.split('@')[1]===dm0&&x!==from.email&&x.split('@')[0].toLowerCase().indexOf(tok)===0&&!people.some(p=>p.email===x));
+    if(e)people.push({email:e,name:mailGoodName(nm,company)});
+  }
   return {self,goneName:gone,fromEmail:from.email,fromName:from.name,people};
 }
 // Does a reply actually carry a quotation? Only then is "Quotation received" ticked.
@@ -4147,7 +4170,7 @@ async function checkMail(interactive){
         if(!recs.length)continue;
         let txt='';try{const full=await gmailApi('messages/'+m.id+'?format=full',tok);txt=mailBodyText(full.payload);}catch(e){continue;}
         doneL[m.id]=1;
-        const info=mailLeftInfo(mailNewText(txt),m.subject,m.from,recs[0].company);
+        const info=mailLeftInfo(mailNewText(txt),m.subject,m.from,recs[0].company,mailEmails((m.to||'')+' '+(m.cc||'')));
         if(!info)continue;
         if(info.self&&MAIL_NONAME.test((from.email.split('@')[0]||'').replace(/[._-]+/g,' ')))continue;
         recs.forEach(r=>{
@@ -4160,7 +4183,7 @@ async function checkMail(interactive){
             if(goneE.length>1)goneE=[];
           }
           const newP=info.people.slice();
-          if(!info.self&&!newP.some(p=>p.email===info.fromEmail))newP.push({email:info.fromEmail,name:mailGoodName(info.fromName,r.company)});
+          if(!info.self&&!newP.some(p=>p.email===info.fromEmail))newP.push({email:info.fromEmail,name:info.people.length?'':mailGoodName(info.fromName,r.company)}); // when the mail names the replacement, the writer's own name is not added
           const list=String(r.email||'').split(/[;,]/).map(s=>s.trim()).filter(Boolean);
           const keep=list.filter(e=>goneE.indexOf(mailEmails(e)[0]||e.toLowerCase())<0);
           const have=keep.map(e=>mailEmails(e)[0]||'');
@@ -4264,6 +4287,10 @@ async function checkMail(interactive){
         .forEach(f=>rIn.ticks.push({id:f.id,field:'qrcDate',date:f.date,msgId:f.msgId,subject:f.subject}));
       for(const t of rIn.ticks.filter(x=>x.field==='qrcDate').slice()){
         const own=await bodyOf(t.msgId);
+        if(t.move){ // only moves an existing date: needs a document or a price, and no refusal — otherwise it is just ordinary chat, silently dropped
+          if(!own||!own.trim()||MAIL_DECLINE_SURE.test(own)||(!(attCache[t.msgId]||[]).length&&!mailHasPrice(own)))rIn.ticks=rIn.ticks.filter(x=>x!==t);
+          continue;
+        }
         if(!own||!own.trim())continue;
         if(MAIL_DECLINE_SURE.test(own)){
           asDecline(t.id,t.date,t.msgId,t.subject,(own.match(MAIL_DECLINE_SURE)||[''])[0]);
@@ -4282,7 +4309,7 @@ async function checkMail(interactive){
         if(own&&own.trim()&&MAIL_DECLINE_SURE.test(own))f.decline=true;
       }
     }
-    if(rIn.ticks.length){if(!ticks.length)pushUndo();rIn.ticks.forEach(t=>{const s=statusMap[t.id]||{};if(!s[t.field]){statusMap[t.id]={...s,[t.field]:t.date};ticks.push(t);}});}
+    if(rIn.ticks.length){if(!ticks.length)pushUndo();rIn.ticks.forEach(t=>{const s=statusMap[t.id]||{};if(!s[t.field]||(t.move&&s[t.field]<t.date)){if(t.move)t.was=s[t.field];statusMap[t.id]={...s,[t.field]:t.date};ticks.push(t);}});}
     // flags (kept until the row gets its quotation ticked or the owner dismisses it)
     rIn.flags.forEach(f=>{const s=statusMap[f.id]||{};if(s.qrcDate||s.noqDate)return;mailFlags[f.id]=f;});
     Object.keys(mailFlags).forEach(id=>{const s=statusMap[id]||{};if(s.qrcDate||s.noqDate)delete mailFlags[id];});
@@ -4344,7 +4371,7 @@ function showMailPanel(ticks,info){
     h+='<div style="font-weight:600;margin:8px 0 4px">Ticked automatically ('+ticks.length+')</div>';
     // for a "Not Quote" tick, show the words it was read from — that is the
     // whole basis of the decision and she should be able to see it at a glance
-    h+=ticks.length?ticks.map(t=>'<div style="padding:5px 0;border-top:1px solid var(--bdr,#eee)">✔ <b>'+mEsc(recLabel(t.id))+'</b> — '+(fld[t.field]||t.field)+' '+mEsc(t.date)
+    h+=ticks.length?ticks.map(t=>'<div style="padding:5px 0;border-top:1px solid var(--bdr,#eee)">✔ <b>'+mEsc(recLabel(t.id))+'</b> — '+(fld[t.field]||t.field)+' '+mEsc(t.date)+(t.move?' <span style="color:#8a5c00">(date moved forward from '+mEsc(t.was||'')+' — this reply carries the quotation)</span>':'')
       +(t.said?'<div style="color:#a02020;font-size:12px">they wrote “…'+mEsc(t.said)+'…”</div>':'')
       +'<div style="color:var(--tx3,#888);font-size:11.5px">'+mEsc(t.subject)+'</div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing new to tick.</div>';
     if(ticks.length)h+='<div style="font-size:11.5px;color:var(--tx3,#888);margin-top:6px">Wrong? Press ↶ Undo at the top to take the ticks back.</div>';
