@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-08f</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-08g</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3876,6 +3876,15 @@ const MAIL_LEFT=/\b(?:(?:is|am|are|was)\s+no\s+longer\s+(?:with|at|working|emplo
 const MAIL_TITLES=/^(mr|ms|mrs|mdm|miss|dr|madam|sir|encik|en|cik)$/;
 const MAIL_STOPNAME=/^(the|our|this|that|there|it|he|she|we|they|you|i|who|everyone|all|please|kindly|dear|hi|hello|thank|thanks|regards|unfortunately|sorry|note|notice|attention|contact|email)$/i;
 function mailNameToks(s){return mailNorm(s).split(' ').filter(t=>t.length>=2&&!MAIL_TITLES.test(t));}
+// same name allowing a spelling slip: Johnathon = Jonathan (1 letter off for short words, 2 for long ones)
+function mailTokEq(a,b){
+  if(a===b)return true;
+  if(a.length<4||b.length<4||Math.abs(a.length-b.length)>2)return false;
+  const lim=Math.min(a.length,b.length)>=7?2:1;
+  let prev=[];for(let j=0;j<=b.length;j++)prev[j]=j;
+  for(let i=1;i<=a.length;i++){const cur=[i];for(let j=1;j<=b.length;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur;}
+  return prev[b.length]<=lim;
+}
 function mailLeftInfo(own,subject,fromStr,company,hdrEmails){
   own=String(own||'').slice(0,2500);
   if(!MAIL_LEFT.test(own))return null;
@@ -3908,15 +3917,16 @@ function mailLeftInfo(own,subject,fromStr,company,hdrEmails){
   // The replacement is often only NAMED in the text ("our sales representative, Stanley, will follow up") while his address
   // sits in the To / Cc line of the same mail: pair the name with the address (same company domain) whose first part matches.
   const dm0=from.email.split('@')[1]||'';
-  const NM2=/\b(?:representatives?|colleagues?|executives?|managers?|engineers?|person[- ]in[- ]charge|pic|replacement|successor|taken\s+over\s+by|take\s+over|handled\s+by|follow[- ]?up(?:\s+with|\s+by)?|contact|liaise\s+with|reach)\b[^.\n]{0,25}?\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/g;
-  let mm;
+  const NM2=/\b(?:[Rr]epresentatives?|[Cc]olleagues?|[Ee]xecutives?|[Mm]anagers?|[Ee]ngineers?|[Pp]erson[- ]in[- ]charge|PIC|pic|replacement|successor|taken\s+over\s+by|take\s+over|handled\s+by|follow[- ]?up(?:\s+with|\s+by)?|contact|liaise\s+with|reach)\b[^.\n]{0,25}?\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/g;
+  let mm;const named=[];
   while((mm=NM2.exec(own))){
     const nm=mm[1].trim(),tok=nm.split(/\s+/)[0].toLowerCase();
     if(tok.length<3||MAIL_STOPNAME.test(tok)||!mailGoodName(nm,company))continue;
     const e=(hdrEmails||[]).find(x=>x.split('@')[1]===dm0&&x!==from.email&&x.split('@')[0].toLowerCase().indexOf(tok)===0&&!people.some(p=>p.email===x));
     if(e)people.push({email:e,name:mailGoodName(nm,company)});
+    else if(!self&&!mailNameToks(nm).every(t=>fromToks.some(f=>mailTokEq(t,f)))&&!(gone&&mailNameToks(gone).some(t=>mailTokEq(t,tok)))&&!named.some(n=>mailNorm(n)===mailNorm(nm)))named.push(mailGoodName(nm,company)); // named, but no address of their own anywhere in the mail
   }
-  return {self,goneName:gone,fromEmail:from.email,fromName:from.name,people};
+  return {self,goneName:gone,fromEmail:from.email,fromName:from.name,people,named};
 }
 // Does a reply actually carry a quotation? Only then is "Quotation received" ticked.
 // Evidence = a document attached (pdf / excel / word / zip ... - not a signature picture), or a price written in their own words.
@@ -4191,7 +4201,8 @@ async function checkMail(interactive){
             if(goneE.length>1)goneE=[];
           }
           const newP=info.people.slice();
-          if(!info.self&&!newP.some(p=>p.email===info.fromEmail))newP.push({email:info.fromEmail,name:info.people.length?'':mailGoodName(info.fromName,r.company)}); // when the mail names the replacement, the writer's own name is not added
+          const nmd=(info.named||[]).filter(n=>n);
+          if(!info.self&&!newP.some(p=>p.email===info.fromEmail))newP.push({email:info.fromEmail,name:(info.people.length||nmd.length)?'':mailGoodName(info.fromName,r.company)}); // when the mail names the replacement, the writer's own name is not added
           const list=String(r.email||'').split(/[;,]/).map(s=>s.trim()).filter(Boolean);
           const keep=list.filter(e=>goneE.indexOf(mailEmails(e)[0]||e.toLowerCase())<0);
           const have=keep.map(e=>mailEmails(e)[0]||'');
@@ -4209,10 +4220,10 @@ async function checkMail(interactive){
           chg('email',keep.concat(add).join(sep));
           // names
           const entries=String(r.contact||'').split(/\s*[\/;,]\s*/).map(s=>s.trim()).filter(Boolean);
-          const subset=(a,b)=>a.length&&a.every(t=>b.indexOf(t)>=0);
+          const subset=(a,b)=>a.length&&a.every(t=>b.some(u=>mailTokEq(t,u)));
           let ent=entries.filter(e=>{const t=mailNameToks(e);return !(goneToks.length&&t.length&&(subset(t,goneToks)||subset(goneToks,t)));});
           let con=ent.join(' / ');
-          newP.forEach(p=>{if(p.name&&!mailNameKnown(con,p.name))con=con?con+' / '+p.name:p.name;});
+          newP.map(p=>p.name).concat(nmd).forEach(n=>{if(n&&!mailNameKnown(con,n))con=con?con+' / '+n:n;});
           if(entries.length||con)chg('contact',con);
           // numbers that carry the leaver's name:  8085 7540 (Win)
           ['tel','hp'].forEach(f=>{
@@ -4365,7 +4376,7 @@ function mailSkipGotAll(ids,btn){
 }
 // Forget the "already read" list of this project (ticks already made stay; only boxes still empty can be ticked) and check again.
 function mailReread(){
-  try{localStorage.removeItem(mpKey());localStorage.removeItem('mlast3_'+MY_PFX+'_'+currentProject.id);}catch(e){} // no "last checked" date → looks back 21 days
+  try{localStorage.removeItem(mpKey());localStorage.removeItem(mlKey());localStorage.removeItem('mlast3_'+MY_PFX+'_'+currentProject.id);}catch(e){} // mlKey = the "already read for contact details" list, so replies are learned from again // no "last checked" date → looks back 21 days
   const o=document.getElementById('mailPanel');if(o)o.remove();
   checkMail(true);
 }
