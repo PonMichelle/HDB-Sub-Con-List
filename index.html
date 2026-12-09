@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09d</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09e</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3905,6 +3905,8 @@ function mailBodyText(p){
 //   goneName = the name in "John Tan has left"
 //   people   = replacement contacts whose email address is written in the reply
 const MAIL_LEFT=/\b(?:(?:is|am|are|was)\s+no\s+longer\s+(?:with|at|working|employed|part\s+of|in\s+(?:the\s+)?(?:company|service|employ))|(?:has|have|had|i'?ve|he'?s|she'?s)\s+(?:already\s+)?(?:left|resigned)|resigned\s+from|ceased\s+(?:to\s+be\s+)?(?:employed|working)|last\s+day\s+(?:of\s+work\s+)?(?:with|at)|no\s+longer\s+(?:be\s+)?(?:working|employed|with\s+(?:the|this|us))|left\s+(?:the\s+(?:company|firm|organi[sz]ation)|our\s+company))/i;
+// "this email address is no longer in use — please send to QS1@…": the MAILBOX is retired (no person left)
+const MAIL_BOX=/\b(?:this|my|our|the)\s+(?:e-?mail|mail|mailbox|address)(?:\s+address)?\s+(?:is|has\s+been|will\s+be|was)\s+(?:no\s+longer\s+(?:in\s+use|used|active|valid|monitored|available|being\s+used|checked)|(?:deactivated|discontinued|closed|retired|terminated))|\b(?:e-?mail|mailbox|address)\s+(?:is\s+)?(?:now\s+)?(?:inactive|obsolete)/i;
 const MAIL_TITLES=/^(mr|ms|mrs|mdm|miss|dr|madam|sir|encik|en|cik)$/;
 const MAIL_STOPNAME=/^(the|our|this|that|there|it|he|she|we|they|you|i|who|everyone|all|please|kindly|dear|hi|hello|thank|thanks|regards|unfortunately|sorry|note|notice|attention|contact|email)$/i;
 function mailNameToks(s){return mailNorm(s).split(' ').filter(t=>t.length>=2&&!MAIL_TITLES.test(t));}
@@ -3919,10 +3921,11 @@ function mailTokEq(a,b){
 }
 function mailLeftInfo(own,subject,fromStr,company,hdrEmails){
   own=String(own||'').slice(0,2500);
-  if(!MAIL_LEFT.test(own))return null;
+  const box=MAIL_BOX.test(own);
+  if(!MAIL_LEFT.test(own)&&!box)return null;
   const from=mailParseFrom(fromStr);
   const fromToks=mailNameToks(from.name).concat(mailNameToks((from.email.split('@')[0]||'').replace(/[._-]+/g,' ')));
-  const auto=/automatic reply|auto.?reply|out of office/i.test(subject||'');
+  const auto=/automatic reply|auto.?reply|out of (?:the )?office/i.test(subject||'');
   const NAME="((?:(?:Mr|Ms|Mrs|Mdm|Miss|Dr)\\.?\\s+)?[A-Z][A-Za-z.'’-]+(?:\\s+[A-Z][A-Za-z.'’-]+){0,3})";
   let gone='';
   const gm=own.match(new RegExp(NAME+"\\s+(?:has|have|had|is|was)\\s+(?:already\\s+)?(?:left|resigned|no\\s+longer)"));
@@ -3931,6 +3934,7 @@ function mailLeftInfo(own,subject,fromStr,company,hdrEmails){
   let self=first;
   if(gone&&!first){const gt=mailNameToks(gone);self=gt.some(t=>fromToks.indexOf(t)>=0);}
   else if(!gone&&!first&&auto)self=true;
+  if(box&&!gone&&!first){self=true;}
   if(!gone&&!self)return null;
   const people=[];
   mailEmails(own).forEach(e=>{
@@ -3958,7 +3962,7 @@ function mailLeftInfo(own,subject,fromStr,company,hdrEmails){
     if(e)people.push({email:e,name:mailGoodName(nm,company)});
     else if(!self&&!mailNameToks(nm).every(t=>fromToks.some(f=>mailTokEq(t,f)))&&!(gone&&mailNameToks(gone).some(t=>mailTokEq(t,tok)))&&!named.some(n=>mailNorm(n)===mailNorm(nm)))named.push(mailGoodName(nm,company)); // named, but no address of their own anywhere in the mail
   }
-  return {self,goneName:gone,fromEmail:from.email,fromName:from.name,people,named};
+  return {self,goneName:gone,fromEmail:from.email,fromName:from.name,people,named,mailbox:box&&!gone&&!first};
 }
 // Does a reply actually carry a quotation? Only then is "Quotation received" ticked.
 // Evidence = a document attached (pdf / excel / word / zip ... - not a signature picture), or a price written in their own words.
@@ -4229,10 +4233,10 @@ async function checkMail(interactive){
         doneL[m.id]=1;
         const info=mailLeftInfo(mailNewText(txt),m.subject,m.from,recs[0].company,mailEmails((m.to||'')+' '+(m.cc||'')));
         if(!info)continue;
-        if(info.self&&MAIL_NONAME.test((from.email.split('@')[0]||'').replace(/[._-]+/g,' ')))continue;
+        if(info.self&&!info.mailbox&&MAIL_NONAME.test((from.email.split('@')[0]||'').replace(/[._-]+/g,' ')))continue;
         recs.forEach(r=>{
           const sep=/;/.test(r.email||'')?'; ':', ';
-          let goneToks=mailNameToks(info.goneName).concat(info.self?mailNameToks(info.fromName):[]);
+          let goneToks=info.mailbox?[]:mailNameToks(info.goneName).concat(info.self?mailNameToks(info.fromName):[]); // a retired mailbox is not a person: no name is removed
           let goneE=[];
           if(info.self)goneE=[info.fromEmail];
           else if(goneToks.length){
@@ -4246,7 +4250,7 @@ async function checkMail(interactive){
           const keep=list.filter(e=>goneE.indexOf(mailEmails(e)[0]||e.toLowerCase())<0);
           const have=keep.map(e=>mailEmails(e)[0]||'');
           const add=newP.map(p=>p.email).filter((e,i,a)=>have.indexOf(e)<0&&a.indexOf(e)===i);
-          const why='Email says '+(info.goneName||info.fromName||info.fromEmail)+' has left the company';
+          const why=info.mailbox?'Auto-reply says '+info.fromEmail+' is no longer in use':'Email says '+(info.goneName||info.fromName||info.fromEmail)+' has left the company';
           if(!keep.length&&!add.length){
             if(!mailFlags[r.id])mailFlags[r.id]={id:r.id,why:why+', but gives no new contact — nothing was removed. Please check.',msgId:m.id,subject:m.subject,from:m.from,date:m.date,kind:'left'};
             return;
