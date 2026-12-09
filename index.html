@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-08g</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09a</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3835,8 +3835,7 @@ function mailLearn(m,r,body,mine){
   ch.holds=[]; // numbers that might be a fax: NOT added — the panel asks Michelle
   info.filter(x=>x.kind==='hold').slice(0,3).forEach(x=>{if(have0.indexOf(x.n.replace(/\D/g,''))<0)ch.holds.push({num:x.n,label:x.label,name:phoneName});});
   info.filter(x=>x.kind==='ok').map(x=>x.n).slice(0,2).forEach(n=>{
-    const d=n.replace(/\D/g,'');if(have.indexOf(d)>=0)return;
-    have+=d;
+    const d=n.replace(/\D/g,'');
     const f=/^[89]/.test(d)?'hp':'tel',old=val[f];
     // "My Sales Manager, Adrian Ng, … will follow up. Feel free to contact him directly at 8228 7333": the number is HIS, not the writer's
     const xi=info.find(x=>x.n===n)||{};
@@ -3846,6 +3845,16 @@ function mailLearn(m,r,body,mine){
       const on=om?mailGoodName(om[1],r.company):'';
       if(on&&!mailNameKnown(on,phoneName))owner=on;
     }
+    // already saved under the writer's name, but the mail says it is somebody else's → correct the name
+    if(have.indexOf(d)>=0){
+      if(f==='hp'&&owner&&phoneName&&!mailNameKnown(owner,phoneName)&&!mailNameKnown(phoneName,owner)){
+        const segs=String(r.hp||'').split(/\s*\/\s*/).filter(Boolean);let hit=false;
+        const ns=segs.map(sg=>{if(sg.replace(/\D/g,'')!==d)return sg;const pm=sg.match(/\(([^)]*)\)/);if(pm&&mailNameKnown(pm[1],phoneName)&&mailNameKnown(phoneName,pm[1])){hit=true;return n+' ('+owner+')';}return sg;});
+        if(hit){const nv=ns.join(' / '),ex=ch.find(c=>c.field===f);if(ex){ex.new=nv;}else ch.push({field:f,old:r.hp||'',new:nv,src:[n+' ← "'+(xi.line||'')+'"']});val.hp=nv;}
+      }
+      return;
+    }
+    have+=d;
     const lab=(f==='hp'&&owner)?n+' ('+owner+')':n; // mobile numbers carry the owner's name beside them
     val[f]=old?old+' / '+lab:lab;
     const ex=ch.find(c=>c.field===f), srcTxt=n+' ← "'+(info.find(x=>x.n===n)||{}).line+'"';
