@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09c</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09d</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3986,6 +3986,11 @@ const MAIL_FLD={email:'Email',contact:'Contact',tel:'Tel',hp:'HP'};
 let mailChanges=[];
 function mcKey(){return 'mc_'+MY_PFX;}
 function loadMailChanges(){try{mailChanges=JSON.parse(localStorage.getItem(mcKey())||'[]')||[];}catch(e){mailChanges=[];}}
+// What Michelle has already answered (✓ Confirm or ↶ Undo): the same change from the same email is never proposed again
+function mcsKey(){return 'mcs_'+MY_PFX;}
+function mcsLoad(){try{return JSON.parse(localStorage.getItem(mcsKey())||'{}')||{};}catch(e){return {};}}
+function mcsMark(list){const o=mcsLoad();(list||[]).forEach(c=>{o[c.key+'|'+c.new]=1;});try{const ks=Object.keys(o);if(ks.length>3000)ks.slice(0,ks.length-3000).forEach(k=>delete o[k]);localStorage.setItem(mcsKey(),JSON.stringify(o));}catch(e){}}
+function mcsSeen(key,nv){return !!mcsLoad()[key+'|'+nv];}
 function saveMailChanges(){try{localStorage.setItem(mcKey(),JSON.stringify(mailChanges.slice(-300)));}catch(e){}}
 function mtKey(){return 'mt_'+MY_PFX+'_'+(currentProject?currentProject.id:'');}
 function loadThreadMap(){try{return JSON.parse(localStorage.getItem(mtKey())||'{}')||{};}catch(e){return {};}}
@@ -4248,6 +4253,7 @@ async function checkMail(interactive){
           }
           const chg=(field,nv)=>{
             if(String(nv)===String(r[field]||''))return;
+            if(mcsSeen(m.id+'|'+r.id+'|'+field,nv))return;
             mailChanges.push({key:m.id+'|'+r.id+'|'+field,id:r.id,field,old:r[field]||'',new:nv,from:why,subject:m.subject,date:m.date,msgId:m.id});
             r[field]=nv;nChanged++;
           };
@@ -4281,6 +4287,7 @@ async function checkMail(interactive){
       const ch=mailLearn(L.msg,rec,body,ctx.me);
       (ch.holds||[]).forEach(hd=>{if(mailAddHold(L.id,hd,L.msg))nHold++;});
       ch.forEach(c=>{
+        if(mcsSeen(L.msg.id+'|'+L.id+'|'+c.field,c.new))return; // already confirmed / undone once
         rec[c.field]=c.new;nChanged++;
         mailChanges.push({key:L.msg.id+'|'+L.id+'|'+c.field,id:L.id,field:c.field,old:c.old,new:c.new,from:L.msg.from,subject:L.msg.subject,date:L.msg.date,msgId:L.msg.id,src:c.src||[]});
       });
@@ -4453,11 +4460,12 @@ function showMailPanel(ticks,info){
 }
 function mailShow(id){const r=records.find(x=>x.id===+id);const q=document.getElementById('mq');if(r&&q){q.value=r.company;}const p=document.getElementById('mailPanel');if(p)p.remove();render();}
 function mailDismiss(id){delete mailFlags[id];saveMailFlags();render();showMailPanel();}
-function mailChangeConfirm(k){mailChanges=mailChanges.filter(c=>c.key!==k);saveMailChanges();render();showMailPanel();}
-function mailConfirmAll(){mailChanges=[];saveMailChanges();render();showMailPanel();toast('All confirmed ✓');}
+function mailChangeConfirm(k){mcsMark(mailChanges.filter(c=>c.key===k));mailChanges=mailChanges.filter(c=>c.key!==k);saveMailChanges();render();showMailPanel();}
+function mailConfirmAll(){mcsMark(mailChanges);mailChanges=[];saveMailChanges();render();showMailPanel();toast('All confirmed ✓');}
 // Undo puts the old value back — only if nobody has edited that field since; otherwise ask for a manual fix.
 function mailChangeUndo(k){
   const c=mailChanges.find(x=>x.key===k);if(!c)return;
+  mcsMark([c]);
   const r=records.find(x=>x.id===c.id);
   if(r&&String(r[c.field]||'')===String(c.new)){r[c.field]=c.old;saveRecords();toast('Undone ✓');}
   else if(r){toast('That field was edited since — please change it with Edit');return;}
