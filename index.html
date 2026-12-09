@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09e</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09f</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3499,7 +3499,7 @@ async function downloadBackup(){
 //     looks like a decline, not invited yet) is NOT ticked — it gets a ✉ "Reply — check" flag instead.
 const MAIL_FREE=/^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol|singnet|pacific|starhub|qq|163|126|proton|protonmail)\./i;
 const MAIL_AUTO=/automatic reply|auto.?reply|out of office|undeliverable|delivery status|delivery failure|mailer-daemon|postmaster|read:\s/i;
-const MAIL_DECLINE=/\b(regret|unable to (quote|submit|tender|participate|provide|assist|help|proceed|accommodate|take)|cannot (quote|submit|tender|participate|assist|help|proceed)|not (able|interested|keen)|decline|no quote|not quoting|will not (be )?(quot|submit|tender))/i;
+const MAIL_DECLINE=/\b(regret|unable to (quote|submit|tender|participate|provide|assist|help|proceed|accommodate|take)|cannot (quote|submit|tender|participate|assist|help|proceed)|not (able|interested|keen)|decline|no quote|not quoting|will not (be )?(quot|submit|tender)|not (be )?participat|won'?t (be )?(quot|submit|tender|participat|bid))/i;
 // MAIL_DECLINE above is deliberately loose - it only raises a flag, and
 // "we regret the delay" or "not able to attend the site visit" must not slip
 // past it. This one is what will tick "Not Quote" on its own, so it holds only
@@ -3526,7 +3526,13 @@ const MAIL_DECLINE_SURE=new RegExp([
   "\\bregret\\s+(?:to\\s+inform|to\\s+advise|that|we)[^.!?]{0,70}?(?:unable|cannot|can'?t|not\\s+able|no\\s+quote|not\\s+quoting|decline)",
   "\\bnot\\s+(?:interested|keen)\\s+(?:to|in)\\s+(?:quote|quoting|tender|tendering|bid|participate)",
   "\\b(?:pass|passing)\\s+(?:on\\s+)?(?:th(?:is|e)|your)\\s+(?:one|project|tender|enquiry|invitation|opportunity|rfq|request|job|scope)",
-  "\\bgive\\s+(?:this\\s+(?:one|project|tender)\\s+)?a\\s+miss\\b"
+  "\\bgive\\s+(?:this\\s+(?:one|project|tender)\\s+)?a\\s+miss\\b",
+  // "We will not be participating in the BMU/Gondola scope of work for this project."
+  "\\b(?:will|shall|would|are|am|is)\\s+not\\s+(?:be\\s+)?(?:participating|quoting|submitting|tendering|bidding)\\b",
+  "\\b(?:will|shall|would)\\s+not\\s+participate\\b",
+  "\\b(?:won'?t|wouldn'?t|aren'?t)\\s+(?:be\\s+)?(?:participating|participate|quoting|quote|submitting|submit|tendering|tender|bidding|bid)\\b",
+  "\\bnot\\s+(?:be\\s+)?participating\\b",
+  "\\b(?:decided|decide)\\s+not\\s+to\\s+(?:quote|tender|submit|bid|participate)"
 ].join("|"),"i");
 // Only the firm's OWN words in a reply, with the older mail they quoted back
 // cut away - otherwise our own invitation, quoted underneath, is read as if
@@ -4318,8 +4324,17 @@ async function checkMail(interactive){
         catch(e){ bodyCache[id]=null; }
         return bodyCache[id];
       };
-      const asDecline=(id,date,msgId,subject,said)=>{
+      const asDecline=(id,date,msgId,subject,said,own)=>{
         rIn.ticks.push({id,field:'noqDate',date,msgId,subject,said});
+        // "We will not be participating in the BMU/Gondola scope": the same company's OTHER invited card whose trade is named in the refusal gets Not Quote too
+        try{
+          const me=records.find(x=>x.id===id),txt=mailNorm(own||'');
+          if(me&&txt)records.filter(x=>x.id!==id&&mailNorm(x.company)===mailNorm(me.company)&&(statusMap[x.id]||{}).invDate&&!(statusMap[x.id]||{}).qrcDate&&!(statusMap[x.id]||{}).noqDate&&!rIn.ticks.some(t=>t.id===x.id&&t.field==='noqDate')).forEach(x=>{
+            const main=mailNorm(String(x.trade||'').replace(/\([^)]*\)/g,'')),pm=String(x.trade||'').match(/\(([A-Za-z0-9]{2,6})\)/);
+            const hit=(main.length>=4&&(' '+txt+' ').indexOf(' '+main+' ')>=0)||(pm&&/^[A-Z0-9]+$/.test(pm[1])&&(' '+txt+' ').indexOf(' '+mailNorm(pm[1])+' ')>=0);
+            if(hit)rIn.ticks.push({id:x.id,field:'noqDate',date,msgId,subject,said:said+' (also names '+x.trade+')'});
+          });
+        }catch(e){}
       };
       // Flags raised on an EARLIER check count too. A message is only read
       // once - after that it is on the "already seen" list and never reaches
@@ -4332,7 +4347,7 @@ async function checkMail(interactive){
         const own=await bodyOf(f.msgId);
         if(!own||!own.trim())continue;            // could not read it — leave the flag
         if(MAIL_DECLINE_SURE.test(own)){
-          asDecline(f.id,f.date,f.msgId,f.subject,(own.match(MAIL_DECLINE_SURE)||[''])[0]);
+          asDecline(f.id,f.date,f.msgId,f.subject,(own.match(MAIL_DECLINE_SURE)||[''])[0],own);
         }else if((statusMap[f.id]||{}).invDate){
           // read in full it is NOT a refusal - "we regret the delay in
           // replying" on a mail that encloses a price - so it gets the
@@ -4360,7 +4375,7 @@ async function checkMail(interactive){
         }
         if(!own||!own.trim())continue;
         if(MAIL_DECLINE_SURE.test(own)){
-          asDecline(t.id,t.date,t.msgId,t.subject,(own.match(MAIL_DECLINE_SURE)||[''])[0]);
+          asDecline(t.id,t.date,t.msgId,t.subject,(own.match(MAIL_DECLINE_SURE)||[''])[0],own);
           rIn.ticks=rIn.ticks.filter(x=>x!==t);     // they did not send a price
         }else if(!(attCache[t.msgId]||[]).length&&!mailHasPrice(own)){
           // no document attached and no price in their words: it is a question / comment, not a quotation
