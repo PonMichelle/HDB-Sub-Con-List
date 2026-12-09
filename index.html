@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09c</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3803,6 +3803,17 @@ function mailSigName(body,company){
   }
   return '';
 }
+// "Ian Teo <ianteo@gm2000.com.sg>, jessie@gm2000.com.sg" → [{name,email}]
+function mailAddrList(s){
+  const out=[],re=/(?:"([^"]*)"\s*|([^"<>,;]*?)\s*)<([^<>@\s]+@[^<>\s]+)>|([A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;let x;
+  s=String(s||'');
+  while((x=re.exec(s))){
+    const email=String(x[3]||x[4]||'').toLowerCase();let name=String(x[1]||x[2]||'').replace(/^["'\s]+|["'\s]+$/g,'').trim();
+    const cm=name.match(/^([^,]+),\s*([^,]+)$/);if(cm)name=cm[2]+' '+cm[1]; // "Teo, Ian" → "Ian Teo"
+    if(email&&!out.some(o=>o.email===email))out.push({name:/@/.test(name)?'':name,email});
+  }
+  return out;
+}
 function mailLearn(m,r,body,mine){
   const ch=[],from=mailParseFrom(m.from);
   const mineDom=String(mine||'').split('@')[1]||'weehur.com.sg';
@@ -3810,7 +3821,7 @@ function mailLearn(m,r,body,mine){
   if(from.email&&from.email.split('@')[1]===mineDom)return ch; // a colleague's mail: never learn their name/phone as the subcon's
   if(from.email&&from.email.split('@')[1]!==mineDom&&!/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)/i.test(from.email)){
     // new addresses: the sender's own, plus any company address printed in the signature (E: sales-1@company.com)
-    const addE=[];
+    const addE=[];let contactNow=String(r.contact||''),contactAdd=false;
     if(mailEmails(r.email).indexOf(from.email)<0){newEmail=true;addE.push(from.email);}
     mailSigEmails(body).forEach(e=>{
       const dm=e.split('@')[1];
@@ -3819,13 +3830,25 @@ function mailLearn(m,r,body,mine){
       if(mailEmails(r.email).indexOf(e)>=0||addE.indexOf(e)>=0)return;
       addE.push(e);
     });
+    // colleagues copied on the mail: "To: Ian Teo <ianteo@gm2000.com.sg>, Cc: Jessie Lim <jessie@gm2000.com.sg>" — same company address ending as
+    // the sender / the card → their addresses (and names) belong to this subcontractor too
+    const sameDom=new Set([from.email.split('@')[1]]);
+    mailEmails(r.email).forEach(e=>{const d=e.split('@')[1];if(d&&!MAIL_FREE.test(d))sameDom.add(d);});
+    mailAddrList((m.to||'')+', '+(m.cc||'')).forEach(a=>{
+      const dm=a.email.split('@')[1];
+      if(!dm||!sameDom.has(dm)||dm===mineDom||MAIL_FREE.test(dm)||/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)/i.test(a.email)||mailJunkAddr(a.email))return;
+      if(mailEmails(r.email).indexOf(a.email)>=0||addE.indexOf(a.email)>=0)return;
+      addE.push(a.email);
+      const gn=mailGoodName(a.name,r.company);
+      if(gn&&!mailNameKnown(contactNow,gn)&&!mailNameToks(contactNow).includes(mailNameToks(gn)[0])){contactNow=contactNow?contactNow.replace(/[\/;,\s]+$/,'')+' / '+gn:gn;contactAdd=true;}
+    });
     if(addE.length){
       const sep=/;/.test(r.email||'')?'; ':', ';
       ch.push({field:'email',old:r.email||'',new:(r.email?String(r.email).replace(/[;,\s]+$/,'')+sep:'')+addE.join(sep)});
     }
     const nm=mailGoodName(from.name,r.company);
-    if(nm&&(newEmail||!String(r.contact||'').trim())&&!mailNameKnown(r.contact,nm))
-      ch.push({field:'contact',old:r.contact||'',new:r.contact?String(r.contact).replace(/[\/;,\s]+$/,'')+' / '+nm:nm});
+    if(nm&&(newEmail||!String(r.contact||'').trim())&&!mailNameKnown(contactNow,nm)){contactNow=contactNow?contactNow.replace(/[\/;,\s]+$/,'')+' / '+nm:nm;contactAdd=true;}
+    if(contactAdd&&contactNow!==String(r.contact||''))ch.push({field:'contact',old:r.contact||'',new:contactNow});
   }
   // whose mobile it is: the sender's name, or — when the mail comes from "sales" / "admin" — the name signed under "Regards"
   const phoneName=mailGoodName(from.name,r.company)||mailGoodName(mailSigName(body,r.company),r.company)||'';
