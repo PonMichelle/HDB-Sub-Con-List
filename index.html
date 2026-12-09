@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09a</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4191,7 +4191,9 @@ async function checkMail(interactive){
     // afterwards (otherwise it goes under "Needs your check"). Every change is listed with ↶ Undo.
     try{
       const PRE=/no longer|has left|have left|had left|resign|ceased|last day|left the|left our|moved on/i;
-      for(const m of inbox.filter(x=>!doneL[x.id]&&PRE.test((x.subject||'')+' '+(x.snippet||''))).slice(0,15)){
+      // only mails from an address that is on a card count towards the 15 (newsletters saying "last day of sale" must not use the places up)
+      const onCard=new Set();records.forEach(r=>mailEmails(r.email).forEach(e=>onCard.add(e)));
+      for(const m of inbox.filter(x=>!doneL[x.id]&&PRE.test((x.subject||'')+' '+(x.snippet||''))&&onCard.has(mailParseFrom(x.from).email)).slice(0,15)){
         const from=mailParseFrom(m.from);
         const recs=records.filter(r=>mailEmails(r.email).indexOf(from.email)>=0);
         if(!recs.length)continue;
@@ -4248,7 +4250,7 @@ async function checkMail(interactive){
     // every reply fetched here is kept, so the decline check below does not
     // ask Gmail for the same message a second time
     const bodyCache={},attCache={};
-    for(const L of rLearn.learn.slice(0,40)){
+    for(const L of rLearn.learn.slice(-60)){
       const rec=records.find(x=>x.id===L.id);if(!rec)continue;
       let body='',got=false;try{const full=await gmailApi('messages/'+L.msg.id+'?format=full',tok);body=mailBodyText(full.payload);attCache[L.msg.id]=mailAttachNames(full.payload);got=true;}catch(e){}
       if(!got)continue;
