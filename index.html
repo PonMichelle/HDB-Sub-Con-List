@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-10a</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-10b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4111,11 +4111,24 @@ async function gmailToken(interactive,compose){
 async function gmailApi(path,tok,body){
   const opt={headers:{Authorization:'Bearer '+tok}};
   if(body){opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}
-  const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,opt);
+  let r,tries=0;
+  for(;;){
+    r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,opt);
+    // Google's per-minute limit ("Quota exceeded … rateLimitExceeded", or 429): wait and try again instead of failing the whole check
+    if((r.status===429||r.status===403)&&tries<4){
+      let t='';try{t=await r.clone().text();}catch(x){}
+      if(r.status===429||/rateLimit|quota exceeded|too many/i.test(t)){
+        tries++;const wait=15*tries;
+        try{if(tries===1)toast('Gmail says “too many requests” — waiting a moment, then carrying on…');}catch(x){}
+        await new Promise(res=>setTimeout(res,wait*1000));continue;
+      }
+    }
+    break;
+  }
   if(r.status===401){_gToks={};throw new Error('Gmail sign-in expired');}
   if(r.status===403){
     let why='';try{const j=await r.json();const e=j&&j.error||{};why=(e.message||'')+((e.errors&&e.errors[0]&&e.errors[0].reason)?' ['+e.errors[0].reason+']':'')+((e.details&&e.details[0]&&e.details[0].reason)?' ['+e.details[0].reason+']':'');}catch(x){}
-    _gToks={};
+    if(!/rateLimit|quota exceeded/i.test(why))_gToks={}; // a rate limit is not a sign-in problem
     throw new Error('Gmail refused (403): '+(why||'no reason given')+' — if it says insufficient/scope, click Check mail again and TICK every permission box in the Google window');
   }
   if(!r.ok){
@@ -4131,15 +4144,32 @@ async function gmailFetch(q,tok,cap){
     (j.messages||[]).forEach(x=>ids.push(x.id));pt=j.nextPageToken||'';
   }while(pt&&ids.length<cap);
   ids.length=Math.min(ids.length,cap);
-  const out=[];
-  for(let i=0;i<ids.length;i+=8){
-    const part=await Promise.all(ids.slice(i,i+8).map(id=>gmailApi('messages/'+id+'?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject',tok).catch(()=>null)));
+  // A mail's From / To / Subject never change, so what was fetched once is kept (this browser) and not asked for again:
+  // every check used to ask Gmail for ~600 mails, which is what used up Google's per-minute quota.
+  const ck='mmeta_'+MY_PFX;let cache={};try{cache=JSON.parse(localStorage.getItem(ck)||'{}')||{};}catch(e){}
+  const out=[],todo=[];
+  ids.forEach(id=>{if(cache[id])out.push(cache[id]);else todo.push(id);});
+  const fresh={};
+  for(let i=0;i<todo.length;i+=5){
+    const part=await Promise.all(todo.slice(i,i+5).map(id=>gmailApi('messages/'+id+'?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject',tok).catch(()=>null)));
     part.forEach(m=>{
       if(!m)return;const h={};(m.payload&&m.payload.headers||[]).forEach(x=>{h[x.name.toLowerCase()]=x.value;});
       const d=new Date(+m.internalDate),p=n=>String(n).padStart(2,'0');
-      out.push({id:m.id,threadId:m.threadId||'',subject:h.subject||'',from:h.from||'',to:h.to||'',cc:h.cc||'',snippet:m.snippet||'',date:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())});
+      const o={id:m.id,threadId:m.threadId||'',subject:h.subject||'',from:h.from||'',to:h.to||'',cc:h.cc||'',snippet:m.snippet||'',date:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
+      out.push(o);fresh[o.id]=o;
     });
   }
+  if(Object.keys(fresh).length){
+    try{ // merge with whatever the other (inbox / sent) call stored meanwhile, keep the newest 1500
+      let cur={};try{cur=JSON.parse(localStorage.getItem(ck)||'{}')||{};}catch(e){}
+      Object.assign(cur,fresh);const ks=Object.keys(cur);
+      if(ks.length>1500)ks.slice(0,ks.length-1500).forEach(k=>delete cur[k]);
+      localStorage.setItem(ck,JSON.stringify(cur));
+    }catch(e){}
+  }
+  // same order Gmail listed them in
+  const pos={};ids.forEach((id,i)=>{pos[id]=i;});
+  out.sort((a,b)=>pos[a.id]-pos[b.id]);
   return out;
 }
 let _mailShowWhenDone=false;
