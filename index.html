@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-10d</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-10e</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4386,7 +4386,8 @@ async function checkMail(interactive){
           // replying" on a mail that encloses a price - so it gets the
           // Quotation received tick the suspicion was holding back.
           // But if the text STILL sounds like a refusal in words the list above does not know, do not guess "quotation": keep it flagged for her to read.
-          if(/\b(regrets?|declin\w*|unable|cannot|can'?t|not\s+able|unfortunately)\b/i.test(own)&&!/\bregret(?:\s+the)?\s+(?:the\s+)?delay/i.test(own))continue;
+          // "Regret to inform you that Johnathon has left us…" is a staff-change notice, not a refusal
+          if(/\b(regrets?|declin\w*|unable|cannot|can'?t|not\s+able|unfortunately)\b/i.test(own)&&!/\bregret(?:\s+the)?\s+(?:the\s+)?delay/i.test(own)&&!MAIL_LEFT.test(own)&&!MAIL_BOX.test(own))continue;
           rIn.ticks.push({id:f.id,field:'qrcDate',date:f.date,msgId:f.msgId,subject:f.subject});
         }else continue;                           // not invited here — leave it to her
         rIn.flags=rIn.flags.filter(x=>x!==f);
