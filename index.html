@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-09f</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-10a</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2207,7 +2207,8 @@ function phoneRowsHtml(r){
   const land=[],mob=[],seen={};
   let cur=land;
   segs.forEach(s=>{
-    const d=s.replace(/\(.*?\)/g,'').replace(/\D/g,'').replace(/^65(?=\d{8}$)/,'');
+    let d=s.replace(/\(.*?\)/g,'').replace(/\D/g,'').replace(/^65(?=\d{8}$)/,'');
+    if(!d){const pm=s.match(/\(([^)]*\d{8}[^)]*)\)/);if(pm)d=pm[1].replace(/\D/g,'').replace(/^65(?=\d{8}$)/,'');} // "Ms Chiu (97289648)": the number is inside the brackets
     if(!d){cur.push(s);return;}
     if(seen[d])return;seen[d]=1;
     cur=/^[89]/.test(d)?mob:land;cur.push(s);
@@ -4231,12 +4232,12 @@ async function checkMail(interactive){
       const PRE=/no longer|has left|have left|had left|resign|ceased|last day|left the|left our|moved on/i;
       // only mails from an address that is on a card count towards the 15 (newsletters saying "last day of sale" must not use the places up)
       const onCard=new Set();records.forEach(r=>mailEmails(r.email).forEach(e=>onCard.add(e)));
-      for(const m of inbox.filter(x=>!doneL[x.id]&&PRE.test((x.subject||'')+' '+(x.snippet||''))&&onCard.has(mailParseFrom(x.from).email)).slice(0,15)){
+      for(const m of inbox.filter(x=>!doneL['L'+x.id]&&PRE.test((x.subject||'')+' '+(x.snippet||''))&&onCard.has(mailParseFrom(x.from).email)).slice(0,15)){
         const from=mailParseFrom(m.from);
         const recs=records.filter(r=>mailEmails(r.email).indexOf(from.email)>=0);
         if(!recs.length)continue;
         let txt='';try{const full=await gmailApi('messages/'+m.id+'?format=full',tok);txt=mailBodyText(full.payload);}catch(e){continue;}
-        doneL[m.id]=1;
+        doneL['L'+m.id]=1; // own list: the learner below must still read this mail for phone numbers
         const info=mailLeftInfo(mailNewText(txt),m.subject,m.from,recs[0].company,mailEmails((m.to||'')+' '+(m.cc||'')));
         if(!info)continue;
         if(info.self&&!info.mailbox&&MAIL_NONAME.test((from.email.split('@')[0]||'').replace(/[._-]+/g,' ')))continue;
@@ -4414,7 +4415,15 @@ async function checkMail(interactive){
     if(!wantPanel&&(ticks.length||nFlag||nChanged||nHold))toast('Mail check: ticked '+ticks.length+(nHold?', '+nHold+' number'+(nHold>1?'s':'')+' to confirm ❓':'')+(nChanged?', updated '+nChanged+' contact detail'+(nChanged>1?'s':'')+' ✎':'')+(nFlag?', '+nFlag+' to check ✉':''));
   }catch(e){
     console.warn('mail check:',e&&e.message||e);
-    if(interactive)toast('Mail check failed: '+((e&&e.message)||e));
+    if(interactive){
+      // stays on screen until closed (the 2-second toast vanished before the reason could be read)
+      const msg=String((e&&e.message)||e);
+      let b=document.getElementById('mailFailBox');if(b)b.remove();
+      b=document.createElement('div');b.id='mailFailBox';
+      b.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;max-width:min(560px,92vw);background:#fff4f4;color:#7a1220;border:2px solid #c0283c;border-radius:12px;padding:12px 16px;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)';
+      b.innerHTML='<div style="font-weight:800;margin-bottom:4px">✉ Mail check failed</div><div style="word-break:break-word">'+mEsc(msg)+'</div><div style="margin-top:6px;font-weight:500;font-size:12px">Please screenshot this and send it to Claude. Then try ✉ Check mail again.</div><button style="margin-top:8px;padding:4px 12px;border-radius:8px;border:2px solid #7a1220;background:#fff;font-weight:700;cursor:pointer" onclick="this.parentNode.remove()">Close</button>';
+      document.body.appendChild(b);
+    }
     else if(_mailShowWhenDone){retryLoud=true;} // the quiet check could not get Google's permission; run it again as a real click-check below
     _mailShowWhenDone=false;
   }
