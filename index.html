@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-10c</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-10d</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3846,7 +3846,8 @@ function mailLearn(m,r,body,mine){
       if(!dm||!sameDom.has(dm)||dm===mineDom||MAIL_FREE.test(dm)||/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)/i.test(a.email)||mailJunkAddr(a.email))return;
       if(mailEmails(r.email).indexOf(a.email)>=0||addE.indexOf(a.email)>=0)return;
       addE.push(a.email);
-      const gn=mailGoodName(a.name,r.company);
+      let gn=mailGoodName(a.name,r.company);
+      if(gn&&mailNorm(gn).replace(/\s/g,'')===a.email.split('@')[0].replace(/[^a-z0-9]/gi,'').toLowerCase())gn=''; // "cherry <cherry@…>": that is the address, not a name
       if(gn&&!mailNameKnown(contactNow,gn)&&!mailNameToks(contactNow).includes(mailNameToks(gn)[0])){contactNow=contactNow?contactNow.replace(/[\/;,\s]+$/,'')+' / '+gn:gn;contactAdd=true;}
     });
     if(addE.length){
