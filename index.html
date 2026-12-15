@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-14c</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-15a</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3861,7 +3861,9 @@ function mailLearn(m,r,body,mine){
     if(contactAdd&&contactNow!==String(r.contact||''))ch.push({field:'contact',old:r.contact||'',new:contactNow});
   }
   // whose mobile it is: the sender's name, or — when the mail comes from "sales" / "admin" — the name signed under "Regards"
-  const phoneName=mailGoodName(from.name,r.company)||mailGoodName(mailSigName(body,r.company),r.company)||'';
+  // …or, when the sender's "name" is just the address ("esther@surfaceid.com.sg") and nothing is signed, the first part of the address: esther → Esther
+  const localName=(()=>{const lp=String(from.email||'').split('@')[0].toLowerCase();if(!/^[a-z]{3,14}$/.test(lp))return '';return mailGoodName(lp[0].toUpperCase()+lp.slice(1),r.company);})();
+  const phoneName=mailGoodName(from.name,r.company)||mailGoodName(mailSigName(body,r.company),r.company)||localName||'';
   let have=(String(r.tel||'')+' '+String(r.hp||'')).replace(/\D/g,'');
   const val={tel:r.tel||'',hp:r.hp||''};
   const info=mailSigInfo(body,mailMarks()),have0=have;
@@ -3882,7 +3884,7 @@ function mailLearn(m,r,body,mine){
     if(have.indexOf(d)>=0){
       if(f==='hp'&&owner){
         const segs=String(r.hp||'').split(/\s*\/\s*/).filter(Boolean);let hit=false;
-        const ns=segs.map(sg=>{if(sg.replace(/\D/g,'')!==d)return sg;const pm=sg.match(/\(([^)]*)\)/);if(!pm)return sg;
+        const ns=segs.map(sg=>{if(sg.replace(/\D/g,'').replace(/^65(?=\d{8}$)/,'')!==d)return sg;const pm=sg.match(/\(([^)]*)\)/);if(!pm){hit=true;return n+' ('+owner+')';} // saved earlier without any name → add it
           const wasWriter=phoneName&&mailNameKnown(pm[1],phoneName)&&mailNameKnown(phoneName,pm[1])&&!mailNameKnown(owner,phoneName)&&!mailNameKnown(phoneName,owner); // saved under the writer, mail says it is someone else's
           const wasGeneric=!mailGoodName(pm[1],r.company)&&mailGoodName(owner,r.company)&&mailNorm(pm[1])!==mailNorm(owner); // saved under "HPS PROJECT" / "Sales" — not a person
           if(wasWriter||wasGeneric){hit=true;return n+' ('+owner+')';}return sg;});
