@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-15c</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-15d</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4460,7 +4460,12 @@ async function checkMail(interactive){
       // them with a quotation they did not send
       for(const f of rIn.flags.filter(x=>x.kind==='uninvited'&&!x.decline)){
         const own=await bodyOf(f.msgId);
-        if(own&&own.trim()&&MAIL_DECLINE_SURE.test(own))f.decline=true;
+        if(!(own&&own.trim()))continue;
+        if(MAIL_DECLINE_SURE.test(own))f.decline=true;
+        else if(!(attCache[f.msgId]||[]).length&&!mailHasPrice(own)){ // no document and no price: not a quotation, so the button must not claim one
+          f.noquote=true;
+          f.why='Replied with the project title, but this company is not marked Invited — and no quotation is attached or priced in the reply (looks like a question or a note)';
+        }
       }
     }
     if(rIn.ticks.length){if(!ticks.length)pushUndo();rIn.ticks.forEach(t=>{const s=statusMap[t.id]||{};if(!s[t.field]||(t.move&&s[t.field]<t.date)){if(t.move)t.was=s[t.field];statusMap[t.id]={...s,[t.field]:t.date};ticks.push(t);}});}
@@ -4553,7 +4558,7 @@ function showMailPanel(ticks,info){
     if(ticks.length)h+='<div style="font-size:11.5px;color:var(--tx3,#888);margin-top:6px">Wrong? <button class="btn" onclick="mailUndoTicks()">↶ Undo all ticks from this check</button> <span>(or untick a single box on its card)</span></div>';
   }
   h+='<div style="font-weight:600;margin:14px 0 4px;color:#9a4b00">Needs your check ('+fl.length+')</div>';
-  h+=fl.length?fl.map(f=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(f.id))+'</b><div style="color:#9a4b00;font-size:12px">'+mEsc(f.why)+'</div><div style="color:var(--tx3,#888);font-size:11.5px">'+mEsc(f.date)+' · '+mEsc(f.from)+' · “'+mEsc(f.subject)+'”</div><div style="margin-top:4px">'+(f.kind==='uninvited'?'<button class="btn btn-blue" onclick="mailFixInvited('+f.id+')">'+(f.decline?'Tick Invitation + Not Quote':'Tick Invitation + Quotation received')+'</button> ':'')+'<button class="btn" onclick="mailShow('+f.id+')">Show this company</button> <button class="btn" onclick="mailDismiss('+f.id+')">Dismiss</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing to check.</div>';
+  h+=fl.length?fl.map(f=>'<div style="padding:6px 0;border-top:1px solid var(--bdr,#eee)"><b>'+mEsc(recLabel(f.id))+'</b><div style="color:#9a4b00;font-size:12px">'+mEsc(f.why)+'</div><div style="color:var(--tx3,#888);font-size:11.5px">'+mEsc(f.date)+' · '+mEsc(f.from)+' · “'+mEsc(f.subject)+'”</div><div style="margin-top:4px">'+(f.kind==='uninvited'?'<button class="btn btn-blue" onclick="mailFixInvited('+f.id+')">'+(f.decline?'Tick Invitation + Not Quote':f.noquote?'Tick Invitation only':'Tick Invitation + Quotation received')+'</button> ':'')+'<button class="btn" onclick="mailShow('+f.id+')">Show this company</button> <button class="btn" onclick="mailDismiss('+f.id+')">Dismiss</button></div></div>').join(''):'<div style="color:var(--tx3,#888)">Nothing to check.</div>';
   h+='</div>';
   o.innerHTML=h;o.onclick=e=>{if(e.target===o)o.remove();};
   document.body.appendChild(o);
@@ -4596,6 +4601,7 @@ async function mailFixInvited(id){
   // they replied to decline: that is an invitation AND a "Not Quote",
   // not an invitation on its own
   if(f.decline){ if(!n.noqDate)n.noqDate=f.date; }
+  else if(f.noquote){ /* only the invitation: nothing was quoted */ }
   else if(!n.qrcDate)n.qrcDate=f.date;
   statusMap[id]=n;saveStatus();
   delete mailFlags[id];saveMailFlags();render();showMailPanel();toast('Ticked ✓');
