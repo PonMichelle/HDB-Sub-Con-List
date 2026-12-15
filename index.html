@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-15h</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-15i</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3847,6 +3847,10 @@ function mailLearn(m,r,body,mine){
   const mineDom=String(mine||'').split('@')[1]||'weehur.com.sg';
   let newEmail=false;
   if(from.email&&from.email.split('@')[1]===mineDom)return ch; // a colleague's mail: never learn their name/phone as the subcon's
+  // a reply inside our thread can come from ANOTHER company (a partner, or a different subcontractor copied on the mail): the card's company is
+  // identified by its email domain, so a sender from a different domain is not this company — learn nothing (no address, name or phone)
+  {const cardEms=mailEmails(r.email),cardDoms=new Set(cardEms.map(e=>e.split('@')[1]).filter(d=>d&&!MAIL_FREE.test(d)));
+   if(from.email&&cardEms.length&&cardEms.indexOf(from.email)<0&&!cardDoms.has(from.email.split('@')[1]))return ch;}
   if(from.email&&from.email.split('@')[1]!==mineDom&&!/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)/i.test(from.email)){
     // new addresses: the sender's own, plus any company address printed in the signature (E: sales-1@company.com)
     const addE=[];let contactNow=String(r.contact||''),contactAdd=false;
