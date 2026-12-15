@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-15b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-15c</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3825,6 +3825,22 @@ function mailAddrList(s){
   }
   return out;
 }
+// A signature block usually reads:  Name / Job title / Company / Address / Tel … Mobile: 9039 6759.
+// Looks up from the line holding the number for the first line that is a person's name (not a title, company, address or contact line).
+function mailNameAbove(body,n,company){
+  const L=mailOwnLines(body),dig=String(n||'').replace(/\D/g,'');
+  let at=-1;for(let i=L.length-1;i>=0;i--){if(L[i].replace(/\D/g,'').indexOf(dig)>=0){at=i;break;}}
+  if(at<0)return '';
+  const BAD=/\b(?:manager|engineer|coordinator|co-ordinator|executive|director|officer|assistant|supervisor|estimator|admin|sales|tender|project|projects|quantity|surveyor|department|dept|pte|ltd|limited|singapore|avenue|road|street|drive|lane|building|tel|telephone|mobile|hp|fax|email|e-mail|website|www|regards|thanks|thank|sincerely|best|kind|yours|senior|junior|assistant|specialist|consultant|technician|supervisor|company|group|holdings|engineering|electrical|mechanical|services|service|solutions|contractor|contractors|construction|trading|enterprise|industries)\b/i;
+  for(let j=at-1;j>=Math.max(0,at-8);j--){
+    const t=L[j].replace(/[*_]/g,'').trim().replace(/^(?:mr|ms|mrs|mdm|miss|dr)\.?\s+/i,'').replace(/\s*\([^)]*\)\s*$/,'').trim();
+    if(!t||/[\d@:|\/]|http/i.test(t)||BAD.test(t))continue;
+    const w=t.split(/\s+/);
+    if(w.length<1||w.length>4||!/^[A-Za-z][A-Za-z.'\- ]*$/.test(t))continue;
+    const g=mailGoodName(t,company);if(g)return g;
+  }
+  return '';
+}
 function mailLearn(m,r,body,mine){
   const ch=[],from=mailParseFrom(m.from);
   const mineDom=String(mine||'').split('@')[1]||'weehur.com.sg';
@@ -3874,7 +3890,7 @@ function mailLearn(m,r,body,mine){
     const f=/^[89]/.test(d)?'hp':'tel',old=val[f];
     // "My Sales Manager, Adrian Ng, … will follow up. Feel free to contact him directly at 8228 7333": the number is HIS, not the writer's
     const xi=info.find(x=>x.n===n)||{};
-    let owner=phoneName;
+    let owner=phoneName||mailNameAbove(body,n,r.company); // no usable sender name → the name written just above the number in the signature
     if(xi.full&&/\b(?:contact|reach|call|text|whatsapp)\s+(?:him|her|them)\b|\b(?:his|her)\s+(?:number|mobile|hp|phone|direct|line)\b/i.test(xi.full)){
       const om=xi.full.match(/\b(?:[Mm]anager|[Ee]xecutive|[Ee]ngineer|[Rr]epresentative|[Cc]olleague|[Dd]irector|[Oo]fficer|[Ss]upervisor|[Pp]erson[- ]in[- ]charge|PIC|pic)\s*,?\s+(?:(?:Mr|Ms|Mrs|Mdm|Miss|Dr)\.?\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b/);
       const on=om?mailGoodName(om[1],r.company):'';
