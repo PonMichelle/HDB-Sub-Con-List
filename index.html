@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16d</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16e</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2256,7 +2256,7 @@ function render(){
       const em=(r.email||'').split(/[;,]/).map(e=>e.trim()).filter(Boolean);
       const allEmails=em.join(',');
       const _sp=splitToCc(r.email,r.contact,r.roles);const _toSet=new Set((_sp.to||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));const _multi=em.length>1;
-      const eH=em.map(e=>{const isTo=_toSet.has(e.toLowerCase());const tag=_multi?` <span class="rtag ${isTo?'rto':'rcc'}" title="Now ${isTo?'To':'Cc'} — click to move to ${isTo?'Cc':'To'}" onclick="event.stopPropagation();toggleRole(${r.id},'${btoa(e)}')">${isTo?'to':'cc'}</span>`:'';return `<a href="#" class="demail${eVfy(r)||emailBadWhy(r,e)?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):eVfy(r)?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}<span class="ecopy" title="Copy this email address" onclick="event.stopPropagation();copyEmail(this,'${e}')">⧉</span>${tag}`;}).join('<br>');
+      const eH=em.map(e=>{const isTo=_toSet.has(e.toLowerCase());const tag=_multi?` <span class="rtag ${isTo?'rto':'rcc'}" title="Now ${isTo?'To':'Cc'} — click to move to ${isTo?'Cc':'To'}" onclick="event.stopPropagation();toggleRole(${r.id},'${btoa(e)}')">${isTo?'to':'cc'}</span>`:'';return `<a href="#" class="demail${eVfy(r)||(emailBadWhy(r,e)&&!emailBadSoft(r,e))?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):eVfy(r)?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}<span class="ecopy" title="Copy this email address" onclick="event.stopPropagation();copyEmail(this,'${e}')">⧉</span>${tag}`;}).join('<br>');
       const nt=st.note||'';
       // Card highlight priority: Not Quote = red > Quote received = amber > Invited = blue
       const cardCls=(nfa?' nfa':noq?' nq':qrc?' qrcv':inv?' inv':'')+(emailSel.has(r.id)?' selem':'');
@@ -2334,7 +2334,7 @@ function render(){
       const ads=[1,2,3,4,5,6,7,8,9,10].map(n=>!!st[`add${n}Date`]);
       const emList=(r.email||'').split(/[;,]/).map(e=>e.trim()).filter(Boolean);
       const allEmails=emList.join(',');
-      const em=emList.map(e=>`<a href="#" class="tde${eVfy(r)||emailBadWhy(r,e)?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):eVfy(r)?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}`).join('<br>');
+      const em=emList.map(e=>`<a href="#" class="tde${eVfy(r)||(emailBadWhy(r,e)&&!emailBadSoft(r,e))?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):eVfy(r)?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}`).join('<br>');
       const ph=[r.tel,r.hp].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' / ');
       const rowBg=noq?'background:#fff5f5':qrc?'background:#fffbf0':inv?'background:#f0f6ff':'';
       const namColor=noq?'color:#a02020;font-weight:600':qrc?'color:#7a4f00;font-weight:600':inv?'color:#0c447c;font-weight:500':'font-weight:500';
@@ -2467,18 +2467,22 @@ let _companyIndex=null;
 // 1) not a valid address (stray ">" etc.)   2) the same address is on the card of a DIFFERENT company
 // 3) the address's web name (jincheng.com.sg → "jincheng") does not fit this company but does fit ANOTHER company in the directory
 //    (PPI Engineering with @precastconcrete.com.sg: that is Precast Concrete's address, not PPI's)
-let EMAIL_BAD={},EMAIL_BAD_N=0,_eaKey='';
+let EMAIL_BAD={},EMAIL_BAD_N=0,EMAIL_SOFT={},EMAIL_SOFT_N=0,_eaKey='';
 const EA_GEN=/^(pte|ltd|limited|llp|co|company|corp|corporation|inc|singapore|sg|engineering|engineers?|construction|constructions|contractors?|contracting|enterprises?|trading|services?|systems?|solutions?|group|holdings?|industries|industrial|international|asia|pacific|building|works?|supply|supplies|technology|technologies|tech|the|and|partner|with|of|for)$/;
 const EA_OK=/^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 function eaSegs(s){return String(s||'').split(/[;,]/).map(x=>x.trim()).filter(Boolean);}
-function eaCompInfo(c){const low=String(c||'').toLowerCase();return {name:String(c||''),norm:low.replace(/[^a-z0-9]/g,''),words:low.split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!EA_GEN.test(w))};}
-function eaFits(label,ci){if(!label||label.length<3)return false;if(ci.norm.indexOf(label)>=0)return true;return ci.words.some(w=>label.indexOf(w)>=0||(w.length>=4&&w.indexOf(label)>=0));}
+function eaCompInfo(c){const low=String(c||'').toLowerCase();return {name:String(c||''),first:(low.split(/[^a-z0-9]+/).filter(Boolean)[0]||''),norm:low.replace(/[^a-z0-9]/g,''),words:low.split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!EA_GEN.test(w))};}
+function eaFits(label,ci){if(!label||label.length<3)return false;if(ci.norm.indexOf(label)>=0)return true;if(ci.first&&ci.first.length>=2&&label.indexOf(ci.first)===0)return true;return ci.words.some(w=>label.indexOf(w)>=0||(w.length>=4&&w.indexOf(label)>=0)||(w.length>=5&&label.indexOf(w.slice(0,4))===0));}
+function eaInitials(c){return String(c||'').split('(')[0].toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!/^(pte|ltd|limited|llp|co|private|and|the|of)$/.test(w)).map(w=>w[0]).join('');}
 function buildEmailAudit(){
   let h=5381;const n=records.length;
   for(let i=0;i<n;i++){const r=records[i],s=r.id+'|'+(r.email||'')+'|'+(r.company||'')+'|'+(r.eok||[]).join(',');for(let k=0;k<s.length;k++)h=((h<<5)+h+s.charCodeAt(k))|0;}
   const key=n+':'+h;if(key===_eaKey)return;_eaKey=key;
-  const bad={};let cnt=0;
-  const add=(r,e,why)=>{const m=bad[r.id]||(bad[r.id]={});if(!m[e]){m[e]=why;cnt++;}};
+  const bad={},softSet={};let cnt=0,sc=0;
+  const add=(r,e,why,soft)=>{const m=bad[r.id]||(bad[r.id]={});if(!m[e]){m[e]=why;if(soft){softSet[r.id+'|'+e]=1;sc++;}else cnt++;}};
+  // addresses you confirmed are correct (on any card of the same company; confirming one address also confirms the rest of its web name on that company)
+  const okCo=new Map();
+  records.forEach(r=>{const k=bcaNorm(r.company);const a=okCo.get(k)||okCo.set(k,new Set()).get(k);(r.eok||[]).forEach(x=>a.add(x));});
   const comps=new Map(),byAddr=new Map(),domCos=new Map();
   records.forEach(r=>{
     const ck=bcaNorm(r.company);if(!comps.has(ck))comps.set(ck,eaCompInfo(r.company));
@@ -2494,7 +2498,7 @@ function buildEmailAudit(){
   // A card whose addresses all come from ONE web name is never marked (a group company or a sister company may legitimately share it).
   const gk=e=>{const d=e.split('@')[1];return MAIL_FREE.test(d)?e:d;};
   records.forEach(r=>{
-    const ck=bcaNorm(r.company),mine=comps.get(ck),segs=eaSegs(r.email),ok=e=>(r.eok||[]).indexOf(e)>=0;
+    const ck=bcaNorm(r.company),mine=comps.get(ck),segs=eaSegs(r.email),okc=okCo.get(ck),ok=e=>okc.has(e)||(!MAIL_FREE.test(e.split('@')[1]||'')&&okc.has('@'+e.split('@')[1]));
     segs.forEach(sg=>{const e=sg.toLowerCase();if(!EA_OK.test(sg)&&!ok(e))add(r,e,'not a proper email address (stray characters) — edit or remove it');});
     const grp=new Map();
     segs.forEach(sg=>{if(!EA_OK.test(sg))return;const k=gk(sg.toLowerCase());grp.set(k,(grp.get(k)||0)+1);});
@@ -2512,7 +2516,18 @@ function buildEmailAudit(){
       if(dc&&dc.hit.length){const o=dc.hit.filter(nm=>bcaNorm(nm)!==ck);if(o.length&&o.length===dc.hit.length)add(r,e,'“@'+d+'” looks like the address of '+o[0]+', not '+String(r.company).split('(')[0].trim());}
     });
   });
-  EMAIL_BAD=bad;EMAIL_BAD_N=cnt;
+  // 4) softer: the web name does not look like the company name at all (could be fine — an abbreviation, a group company): amber "check?"
+  records.forEach(r=>{
+    const ck=bcaNorm(r.company),mine=comps.get(ck),okc=okCo.get(ck),ini=eaInitials(r.company);
+    eaSegs(r.email).forEach(sg=>{
+      if(!EA_OK.test(sg))return;const e=sg.toLowerCase(),d=e.split('@')[1];
+      if(MAIL_FREE.test(d)||okc.has(e)||okc.has('@'+d))return;
+      const lab=d.split('.')[0].replace(/[^a-z0-9]/g,'');
+      if(eaFits(lab,mine)||(ini.length>=2&&lab.indexOf(ini)===0))return;
+      add(r,e,'the web name “@'+d+'” does not look like the company name — please check it belongs to '+String(r.company).split('(')[0].trim(),true);
+    });
+  });
+  EMAIL_BAD=bad;EMAIL_BAD_N=cnt;EMAIL_SOFT=softSet;EMAIL_SOFT_N=sc;
 }
 // The older "please verify" mark (r.vfy) is ignored when another card of the SAME company has exactly the same addresses without the mark
 // (e.g. the same company listed under two trades: one copy was confirmed, the other still carries the old mark)
@@ -2523,7 +2538,8 @@ function eVfy(r){
   return !sib.some(x=>!x.vfy&&norm(x.email)===norm(r.email));
 }
 function emailBadWhy(r,e){const m=EMAIL_BAD[r.id];return (m&&m[String(e).toLowerCase()])||'';}
-function emailBadTag(r,e){const w=emailBadWhy(r,e);if(!w)return '';return `<span class="ebad" title="${String(w).replace(/"/g,'&quot;')} — click to remove it, or to confirm it is correct" onclick="event.stopPropagation();event.preventDefault();badChoice(${r.id},'${btoa(e)}')">⚠ wrong?</span>`;}
+function emailBadSoft(r,e){return !!EMAIL_SOFT[r.id+'|'+String(e).toLowerCase()];}
+function emailBadTag(r,e){const w=emailBadWhy(r,e);if(!w)return '';return `<span class="ebad${emailBadSoft(r,e)?' soft':''}" title="${String(w).replace(/"/g,'&quot;')} — click to remove it, or to confirm it is correct" onclick="event.stopPropagation();event.preventDefault();badChoice(${r.id},'${btoa(e)}')">${emailBadSoft(r,e)?'⚠ check?':'⚠ wrong?'}</span>`;}
 // "Show card": closes the list and shows only that company (search box filled with its name, all trades)
 function badShowCard(id){
   const r=records.find(x=>x.id===id);if(!r)return;
@@ -2534,7 +2550,8 @@ function badShowCard(id){
 }
 function okBadEmail(id,b64){
   const r=records.find(x=>x.id===id);if(!r)return;const e=atob(b64).toLowerCase();
-  r.eok=(r.eok||[]).filter(x=>x!==e).concat([e]);
+  const dm=e.split('@')[1]||'';
+  r.eok=(r.eok||[]).filter(x=>x!==e&&x!=='@'+dm).concat([e]).concat(dm&&!MAIL_FREE.test(dm)?['@'+dm]:[]);
   _eaKey='';saveRecords();render();toast('OK — '+e+' will not be marked again');
 }
 function badChoice(id,b64){
@@ -2558,15 +2575,17 @@ function removeBadEmail(id,b64,sure){
 }
 function updateEmailPill(){
   const p=document.getElementById('ebadPill');if(!p)return;
-  p.style.display=EMAIL_BAD_N?'':'none';p.textContent='⚠ '+EMAIL_BAD_N+' email'+(EMAIL_BAD_N>1?'s':'')+' look wrong';
+  p.style.display=(EMAIL_BAD_N||EMAIL_SOFT_N)?'':'none';
+  p.textContent='⚠ '+(EMAIL_BAD_N?EMAIL_BAD_N+' email'+(EMAIL_BAD_N>1?'s':'')+' look wrong':'')+(EMAIL_BAD_N&&EMAIL_SOFT_N?' · ':'')+(EMAIL_SOFT_N?EMAIL_SOFT_N+' to check':'');
+  p.style.background=EMAIL_BAD_N?'':'#d68910';
 }
 function showEmailAudit(){
   let ov=document.getElementById('ebadOv');if(ov)ov.remove();
   ov=document.createElement('div');ov.id='ebadOv';
   ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
   const rows=[];
-  records.forEach(r=>{const m=EMAIL_BAD[r.id];if(!m)return;Object.keys(m).forEach(e=>rows.push({r,e,w:m[e]}));});
-  rows.sort((a,b)=>String(a.r.company).localeCompare(String(b.r.company)));
+  records.forEach(r=>{const m=EMAIL_BAD[r.id];if(!m)return;Object.keys(m).forEach(e=>rows.push({r,e,soft:emailBadSoft(r,e)?1:0,w:(emailBadSoft(r,e)?'Maybe — ':'')+m[e]}));});
+  rows.sort((a,b)=>(a.soft-b.soft)||String(a.r.company).localeCompare(String(b.r.company)));
   ov.innerHTML='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:760px;width:92%;max-height:84vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-weight:800;font-size:15px;flex:1">⚠ Email addresses that look wrong ('+rows.length+')</div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove()">Close</button></div><div style="font-size:12px;color:var(--tx3,#777);margin-bottom:10px">Checked automatically every time the page opens. For each one choose: remove the address from the card, or “It is correct” — then it is never marked again.</div>'+
     (rows.length?rows.map(x=>'<div style="border-top:1px solid var(--bdr,#ddd);padding:8px 0;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12.5px">'+mEsc(x.r.company)+' <span style="font-weight:500;color:var(--tx3,#777)">('+mEsc(x.r.trade)+')</span></div><div style="font-size:12.5px;color:#c0392b;font-weight:700;word-break:break-all">'+mEsc(x.e)+'</div><div style="font-size:11.5px;color:var(--tx2,#555)">'+mEsc(x.w)+'</div></div><div style="display:flex;flex-direction:column;gap:5px"><button class="btn" onclick="badShowCard('+x.r.id+')">Show card</button><button class="btn" onclick="document.getElementById(\'ebadOv\').remove();badChoice('+x.r.id+',\''+btoa(x.e)+'\')">Remove / It is correct</button></div></div>').join(''):'<div style="padding:12px 0">Nothing to check ✓</div>')+'</div>';
   ov.addEventListener('mousedown',e=>{if(e.target===ov)ov.remove();});
@@ -3058,7 +3077,7 @@ function showBatchModal(items,client){
       +'<input id="tplSubj" oninput="saveTpl()" placeholder="Subject" style="width:100%;padding:6px 9px;font-size:12px;border:1px solid var(--bdr2);border-radius:6px;margin-bottom:6px;font-family:inherit" />'
       +'<textarea id="tplBody" oninput="saveTpl();updateTplLinks()" rows="8" placeholder="Message body" style="width:100%;padding:7px 9px;font-size:12px;border:1px solid var(--bdr2);border-radius:6px;font-family:inherit;resize:vertical"></textarea>'
       +'<div id="tplLinks" style="font-size:10.5px;margin-top:5px;word-break:break-all"></div>'
-      +'<div style="display:flex;align-items:center;gap:7px;margin-top:7px"><label style="font-size:11.5px;color:var(--tx2);font-weight:500;white-space:nowrap">Quote deadline {date}:</label><input id="tplDate" placeholder="e.g. 20 Jun 2026" style="flex:1;padding:5px 9px;font-size:12px;border:1px solid var(--bdr2);border-radius:6px;font-family:inherit" /></div>'      +'<div style="font-size:10.5px;color:var(--tx3);margin-top:6px">Placeholders auto-fill per subcontractor: <b>{company}</b> <b>{contact}</b> <b>{trade}</b> <b>{project}</b> <b>{fulltitle}</b> <b>{documentlink}</b> <b>{name}</b> <b>{date}</b> <b>{invdate}</b> <b>{invsubject}</b> (for reminders: the date you invited them, and the subject of the first email).</div>'
+      +'<div style="display:flex;align-items:center;gap:7px;margin-top:7px"><label style="font-size:11.5px;color:var(--tx2);font-weight:500;white-space:nowrap">Quote deadline {date}:</label><input id="tplDate" placeholder="e.g. 20 Jun 2026 — the weekday is added for you" onchange="tplDateFix(this)" style="flex:1;padding:5px 9px;font-size:12px;border:1px solid var(--bdr2);border-radius:6px;font-family:inherit" /></div>'      +'<div style="font-size:10.5px;color:var(--tx3);margin-top:6px">Placeholders auto-fill per subcontractor: <b>{company}</b> <b>{contact}</b> <b>{trade}</b> <b>{project}</b> <b>{fulltitle}</b> <b>{documentlink}</b> <b>{name}</b> <b>{date}</b> <b>{invdate}</b> <b>{invsubject}</b> (for reminders: the date you invited them, and the subject of the first email).</div>'
       +'</div>'
       +'<div id="attBox" style="padding:10px 18px 12px;border-top:1px solid var(--bdr);margin-top:4px">'
       +'<div style="font-size:11.5px;font-weight:600;color:var(--tx2);margin-bottom:4px">🔗 Document links <span style="font-weight:400;color:var(--tx3)">— added to every email body (works with “Open all” / webmail too)</span></div>'
@@ -4208,6 +4227,20 @@ function mailFlagHtml(id){
   if(mailChanges.some(c=>c.id===id))h+=(h?' ':'')+'<span class="mfbadge mfok" title="Contact details were updated from an email — click to confirm or undo" onclick="event.stopPropagation();showMailPanel()">✎ Updated — confirm</span>';
   if(mailHolds.some(c=>c.id===id))h+=(h?' ':'')+'<span class="mfbadge" title="A phone number in an email might be a fax — it was NOT added. Click to decide" onclick="event.stopPropagation();showMailPanel()">❓ Number — check</span>';
   return h;
+}
+// Quote deadline box: type 24 Dec 2026 (or 24/12/2026, 24-12-26, 24 Dec) → it becomes "24 Dec 2026 (Thursday)"
+function tplDateFix(el){
+  let v=String(el.value||'').replace(/\s*\([^)]*\)\s*$/,'').trim();if(!v)return;
+  const MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let d=0,m=-1,y=0,x;
+  if(x=v.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\/.\-]+([A-Za-z]{3,9})\.?(?:[\s\/.,\-]+(\d{2,4}))?$/)){d=+x[1];m=MON.indexOf(x[2].slice(0,3).toLowerCase());y=x[3]?+x[3]:0;}
+  else if(x=v.match(/^(\d{1,2})[\s\/.\-]+(\d{1,2})(?:[\s\/.\-]+(\d{2,4}))?$/)){d=+x[1];m=+x[2]-1;y=x[3]?+x[3]:0;}
+  if(m<0||m>11||d<1||d>31)return; // not a date we understand: leave what was typed
+  const now=new Date();
+  if(!y){y=now.getFullYear();if(new Date(y,m,d)<new Date(now.getFullYear(),now.getMonth(),now.getDate()))y++;}
+  else if(y<100)y+=2000;
+  const dt=new Date(y,m,d);if(dt.getMonth()!==m||dt.getDate()!==d)return; // e.g. 31 Feb
+  el.value=d+' '+MN[m]+' '+y+' ('+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][dt.getDay()]+')';
 }
 function mEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 // Every signed-in @weehur.com.sg user may connect THEIR OWN Gmail (each person's mail stays in their own browser/mailbox).
