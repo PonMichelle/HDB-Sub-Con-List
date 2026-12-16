@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16a</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2475,7 +2475,7 @@ function eaCompInfo(c){const low=String(c||'').toLowerCase();return {name:String
 function eaFits(label,ci){if(!label||label.length<3)return false;if(ci.norm.indexOf(label)>=0)return true;return ci.words.some(w=>label.indexOf(w)>=0||(w.length>=4&&w.indexOf(label)>=0));}
 function buildEmailAudit(){
   let h=5381;const n=records.length;
-  for(let i=0;i<n;i++){const r=records[i],s=r.id+'|'+(r.email||'')+'|'+(r.company||'');for(let k=0;k<s.length;k++)h=((h<<5)+h+s.charCodeAt(k))|0;}
+  for(let i=0;i<n;i++){const r=records[i],s=r.id+'|'+(r.email||'')+'|'+(r.company||'')+'|'+(r.eok||[]).join(',');for(let k=0;k<s.length;k++)h=((h<<5)+h+s.charCodeAt(k))|0;}
   const key=n+':'+h;if(key===_eaKey)return;_eaKey=key;
   const bad={};let cnt=0;
   const add=(r,e,why)=>{const m=bad[r.id]||(bad[r.id]={});if(!m[e]){m[e]=why;cnt++;}};
@@ -2493,6 +2493,7 @@ function buildEmailAudit(){
     const ck=bcaNorm(r.company),mine=comps.get(ck);
     eaSegs(r.email).forEach(sg=>{
       const e=sg.toLowerCase();
+      if((r.eok||[]).indexOf(e)>=0)return; // you confirmed this address is correct
       if(!EA_OK.test(sg)){add(r,e,'not a proper email address (stray characters) — edit or remove it');return;}
       const other=byAddr.get(e);
       if(other){let x='',xk='';other.forEach((nm,k2)=>{if(k2!==ck&&!x){x=nm;xk=k2;}});
@@ -2505,10 +2506,28 @@ function buildEmailAudit(){
   EMAIL_BAD=bad;EMAIL_BAD_N=cnt;
 }
 function emailBadWhy(r,e){const m=EMAIL_BAD[r.id];return (m&&m[String(e).toLowerCase()])||'';}
-function emailBadTag(r,e){const w=emailBadWhy(r,e);if(!w)return '';return `<span class="ebad" title="${String(w).replace(/"/g,'&quot;')} — click to remove this address" onclick="event.stopPropagation();event.preventDefault();removeBadEmail(${r.id},'${btoa(e)}')">⚠ wrong? ✕</span>`;}
-function removeBadEmail(id,b64){
+function emailBadTag(r,e){const w=emailBadWhy(r,e);if(!w)return '';return `<span class="ebad" title="${String(w).replace(/"/g,'&quot;')} — click to remove it, or to confirm it is correct" onclick="event.stopPropagation();event.preventDefault();badChoice(${r.id},'${btoa(e)}')">⚠ wrong?</span>`;}
+function okBadEmail(id,b64){
+  const r=records.find(x=>x.id===id);if(!r)return;const e=atob(b64).toLowerCase();
+  r.eok=(r.eok||[]).filter(x=>x!==e).concat([e]);
+  _eaKey='';saveRecords();render();toast('OK — '+e+' will not be marked again');
+}
+function badChoice(id,b64){
   const r=records.find(x=>x.id===id);if(!r)return;const e=atob(b64);
-  if(!confirm('Remove '+e+' from '+r.company+'?\n\n'+emailBadWhy(r,e)))return;
+  let ov=document.getElementById('ebadChoice');if(ov)ov.remove();
+  ov=document.createElement('div');ov.id='ebadChoice';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center';
+  ov.innerHTML='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:460px;width:90%;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="font-weight:800;font-size:14px;margin-bottom:4px">'+mEsc(r.company)+'</div><div style="color:#c0392b;font-weight:700;word-break:break-all">'+mEsc(e)+'</div><div style="font-size:12px;color:var(--tx2,#555);margin:6px 0 14px">'+mEsc(emailBadWhy(r,e))+'</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" style="background:#c0392b;color:#fff;border-color:#c0392b" id="ebcRm">Remove this address</button><button class="btn" style="background:#1e8449;color:#fff;border-color:#1e8449" id="ebcOk">It is correct — stop marking</button><button class="btn" id="ebcX">Cancel</button></div></div>';
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  document.getElementById('ebcRm').onclick=()=>{close();removeBadEmail(id,b64,true);};
+  document.getElementById('ebcOk').onclick=()=>{close();okBadEmail(id,b64);};
+  document.getElementById('ebcX').onclick=close;
+  ov.addEventListener('mousedown',x=>{if(x.target===ov)close();});
+}
+function removeBadEmail(id,b64,sure){
+  const r=records.find(x=>x.id===id);if(!r)return;const e=atob(b64);
+  if(!sure&&!confirm('Remove '+e+' from '+r.company+'?\n\n'+emailBadWhy(r,e)))return;
   r.email=eaSegs(r.email).filter(x=>x.toLowerCase()!==e.toLowerCase()).join(', ');
   _eaKey='';saveRecords();render();toast('Removed '+e);
 }
@@ -2523,8 +2542,8 @@ function showEmailAudit(){
   const rows=[];
   records.forEach(r=>{const m=EMAIL_BAD[r.id];if(!m)return;Object.keys(m).forEach(e=>rows.push({r,e,w:m[e]}));});
   rows.sort((a,b)=>String(a.r.company).localeCompare(String(b.r.company)));
-  ov.innerHTML='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:760px;width:92%;max-height:84vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-weight:800;font-size:15px;flex:1">⚠ Email addresses that look wrong ('+rows.length+')</div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove()">Close</button></div><div style="font-size:12px;color:var(--tx3,#777);margin-bottom:10px">Checked automatically every time the page opens. “Remove” deletes the address from that card; if the address is actually fine, edit the card and it stays.</div>'+
-    (rows.length?rows.map(x=>'<div style="border-top:1px solid var(--bdr,#ddd);padding:8px 0;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12.5px">'+mEsc(x.r.company)+' <span style="font-weight:500;color:var(--tx3,#777)">('+mEsc(x.r.trade)+')</span></div><div style="font-size:12.5px;color:#c0392b;font-weight:700;word-break:break-all">'+mEsc(x.e)+'</div><div style="font-size:11.5px;color:var(--tx2,#555)">'+mEsc(x.w)+'</div></div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove();removeBadEmail('+x.r.id+',\''+btoa(x.e)+'\')">Remove</button></div>').join(''):'<div style="padding:12px 0">Nothing to check ✓</div>')+'</div>';
+  ov.innerHTML='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:760px;width:92%;max-height:84vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-weight:800;font-size:15px;flex:1">⚠ Email addresses that look wrong ('+rows.length+')</div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove()">Close</button></div><div style="font-size:12px;color:var(--tx3,#777);margin-bottom:10px">Checked automatically every time the page opens. For each one choose: remove the address from the card, or “It is correct” — then it is never marked again.</div>'+
+    (rows.length?rows.map(x=>'<div style="border-top:1px solid var(--bdr,#ddd);padding:8px 0;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12.5px">'+mEsc(x.r.company)+' <span style="font-weight:500;color:var(--tx3,#777)">('+mEsc(x.r.trade)+')</span></div><div style="font-size:12.5px;color:#c0392b;font-weight:700;word-break:break-all">'+mEsc(x.e)+'</div><div style="font-size:11.5px;color:var(--tx2,#555)">'+mEsc(x.w)+'</div></div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove();badChoice('+x.r.id+',\''+btoa(x.e)+'\')">Remove / It is correct</button></div>').join(''):'<div style="padding:12px 0">Nothing to check ✓</div>')+'</div>';
   ov.addEventListener('mousedown',e=>{if(e.target===ov)ov.remove();});
   document.body.appendChild(ov);
 }
