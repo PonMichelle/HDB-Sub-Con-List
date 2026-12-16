@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16f</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16g</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2586,10 +2586,39 @@ function showEmailAudit(){
   const rows=[];
   records.forEach(r=>{const m=EMAIL_BAD[r.id];if(!m)return;Object.keys(m).forEach(e=>rows.push({r,e,soft:emailBadSoft(r,e)?1:0,w:(emailBadSoft(r,e)?'Maybe — ':'')+m[e]}));});
   rows.sort((a,b)=>(a.soft-b.soft)||String(a.r.company).localeCompare(String(b.r.company)));
-  ov.innerHTML='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:760px;width:92%;max-height:84vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-weight:800;font-size:15px;flex:1">⚠ Email addresses that look wrong ('+rows.length+')</div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove()">Close</button></div><div style="font-size:12px;color:var(--tx3,#777);margin-bottom:10px">Checked automatically every time the page opens. For each one choose: remove the address from the card, or “It is correct” — then it is never marked again.</div>'+
-    (rows.length?rows.map(x=>'<div style="border-top:1px solid var(--bdr,#ddd);padding:8px 0;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12.5px">'+mEsc(x.r.company)+' <span style="font-weight:500;color:var(--tx3,#777)">('+mEsc(x.r.trade)+')</span></div><div style="font-size:12.5px;color:#c0392b;font-weight:700;word-break:break-all">'+mEsc(x.e)+'</div><div style="font-size:11.5px;color:var(--tx2,#555)">'+mEsc(x.w)+'</div></div><div style="display:flex;flex-direction:column;gap:5px"><button class="btn" onclick="badShowCard('+x.r.id+')">Show card</button><button class="btn" onclick="document.getElementById(\'ebadOv\').remove();badChoice('+x.r.id+',\''+btoa(x.e)+'\')">Remove / It is correct</button></div></div>').join(''):'<div style="padding:12px 0">Nothing to check ✓</div>')+'</div>';
+  const hardN=rows.filter(x=>!x.soft).length;
+  const bt='padding:4px 10px;font-size:12px';
+  ov.innerHTML='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:780px;width:92%;max-height:86vh;overflow:auto;padding:0 20px 14px;box-shadow:0 10px 40px rgba(0,0,0,.4)">'
+    +'<div style="position:sticky;top:0;background:var(--sur,#fff);padding:16px 0 8px;z-index:2;border-bottom:1px solid var(--bdr,#ddd)">'
+    +'<div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-weight:800;font-size:15px;flex:1">⚠ Email addresses that look wrong ('+rows.length+')</div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove()">Close</button></div>'
+    +'<div style="font-size:12px;color:var(--tx3,#777);margin-bottom:8px">Checked automatically every time the page opens. Tick the ones you want, then press a button — or use the buttons on each row.</div>'
+    +(rows.length?'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:12.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px"><input type="checkbox" id="ebkAll" onchange="eaBulkAll(this.checked)" style="width:16px;height:16px;cursor:pointer"> Select all</label><span id="ebkN" style="font-size:12px;color:var(--tx3,#777)">0 selected</span><span style="flex:1"></span>'
+      +'<button class="btn" style="'+bt+';background:#1e8449;color:#fff;border-color:#1e8449" onclick="eaBulk(\'ok\')">✔ Selected are correct</button>'
+      +'<button class="btn" style="'+bt+';background:#c0392b;color:#fff;border-color:#c0392b" onclick="eaBulk(\'rm\')">✕ Remove selected</button></div>':'')
+    +'</div>'
+    +(rows.length?rows.map(x=>'<div style="border-top:1px solid var(--bdr,#ddd);padding:8px 0;display:flex;gap:10px;align-items:center"><input type="checkbox" class="ebk" data-id="'+x.r.id+'" data-e="'+btoa(x.e)+'" onchange="eaBulkCount()" style="width:16px;height:16px;flex-shrink:0;cursor:pointer"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12.5px">'+mEsc(x.r.company)+' <span style="font-weight:500;color:var(--tx3,#777)">('+mEsc(x.r.trade)+')</span></div><div style="font-size:12.5px;color:'+(x.soft?'#b9770e':'#c0392b')+';font-weight:700;word-break:break-all">'+mEsc(x.e)+'</div><div style="font-size:11.5px;color:var(--tx2,#555)">'+mEsc(x.w)+'</div></div><div style="display:flex;flex-direction:column;gap:5px"><button class="btn" onclick="badShowCard('+x.r.id+')">Show card</button><button class="btn" onclick="document.getElementById(\'ebadOv\').remove();badChoice('+x.r.id+',\''+btoa(x.e)+'\')">Remove / It is correct</button></div></div>').join(''):'<div style="padding:12px 0">Nothing to check ✓</div>')+'</div>';
   ov.addEventListener('mousedown',e=>{if(e.target===ov)ov.remove();});
   document.body.appendChild(ov);
+}
+function eaBulkCount(){
+  const all=document.querySelectorAll('#ebadOv .ebk'),on=document.querySelectorAll('#ebadOv .ebk:checked');
+  const n=document.getElementById('ebkN');if(n)n.textContent=on.length+' selected';
+  const a=document.getElementById('ebkAll');if(a)a.checked=all.length>0&&on.length===all.length;
+}
+function eaBulkAll(v){document.querySelectorAll('#ebadOv .ebk').forEach(c=>{c.checked=!!v;});eaBulkCount();}
+// act on every ticked row at once: 'ok' = confirm as correct (remembered), 'rm' = take the address off its card
+function eaBulk(mode){
+  const picks=[];document.querySelectorAll('#ebadOv .ebk:checked').forEach(c=>picks.push({id:+c.getAttribute('data-id'),e:atob(c.getAttribute('data-e'))}));
+  if(!picks.length){toast('Tick at least one address first');return;}
+  if(mode==='rm'&&!confirm('Remove '+picks.length+' address'+(picks.length>1?'es':'')+' from their cards?\n\nThis cannot be undone from here.'))return;
+  picks.forEach(p=>{
+    const r=records.find(x=>x.id===p.id);if(!r)return;const e=p.e.toLowerCase();
+    if(mode==='ok'){const dm=e.split('@')[1]||'';r.eok=(r.eok||[]).filter(x=>x!==e&&x!=='@'+dm).concat([e]).concat(dm&&!MAIL_FREE.test(dm)?['@'+dm]:[]);}
+    else{r.email=eaSegs(r.email).filter(x=>x.toLowerCase()!==e).join(', ');}
+  });
+  _eaKey='';saveRecords();render();
+  toast(picks.length+(mode==='ok'?' marked correct — will not be marked again':' removed'));
+  showEmailAudit();
 }
 
 function buildCompanyIndex(){
