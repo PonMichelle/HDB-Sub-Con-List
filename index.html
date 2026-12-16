@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16c</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16d</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2256,7 +2256,7 @@ function render(){
       const em=(r.email||'').split(/[;,]/).map(e=>e.trim()).filter(Boolean);
       const allEmails=em.join(',');
       const _sp=splitToCc(r.email,r.contact,r.roles);const _toSet=new Set((_sp.to||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));const _multi=em.length>1;
-      const eH=em.map(e=>{const isTo=_toSet.has(e.toLowerCase());const tag=_multi?` <span class="rtag ${isTo?'rto':'rcc'}" title="Now ${isTo?'To':'Cc'} — click to move to ${isTo?'Cc':'To'}" onclick="event.stopPropagation();toggleRole(${r.id},'${btoa(e)}')">${isTo?'to':'cc'}</span>`:'';return `<a href="#" class="demail${r.vfy||emailBadWhy(r,e)?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):r.vfy?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}<span class="ecopy" title="Copy this email address" onclick="event.stopPropagation();copyEmail(this,'${e}')">⧉</span>${tag}`;}).join('<br>');
+      const eH=em.map(e=>{const isTo=_toSet.has(e.toLowerCase());const tag=_multi?` <span class="rtag ${isTo?'rto':'rcc'}" title="Now ${isTo?'To':'Cc'} — click to move to ${isTo?'Cc':'To'}" onclick="event.stopPropagation();toggleRole(${r.id},'${btoa(e)}')">${isTo?'to':'cc'}</span>`:'';return `<a href="#" class="demail${eVfy(r)||emailBadWhy(r,e)?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):eVfy(r)?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}<span class="ecopy" title="Copy this email address" onclick="event.stopPropagation();copyEmail(this,'${e}')">⧉</span>${tag}`;}).join('<br>');
       const nt=st.note||'';
       // Card highlight priority: Not Quote = red > Quote received = amber > Invited = blue
       const cardCls=(nfa?' nfa':noq?' nq':qrc?' qrcv':inv?' inv':'')+(emailSel.has(r.id)?' selem':'');
@@ -2334,7 +2334,7 @@ function render(){
       const ads=[1,2,3,4,5,6,7,8,9,10].map(n=>!!st[`add${n}Date`]);
       const emList=(r.email||'').split(/[;,]/).map(e=>e.trim()).filter(Boolean);
       const allEmails=emList.join(',');
-      const em=emList.map(e=>`<a href="#" class="tde${r.vfy||emailBadWhy(r,e)?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):r.vfy?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}`).join('<br>');
+      const em=emList.map(e=>`<a href="#" class="tde${eVfy(r)||emailBadWhy(r,e)?' vfy':''}" onclick="openEmail(${r.id},event)" title="${emailBadWhy(r,e)?'⚠ '+emailBadWhy(r,e).replace(/"/g,'&quot;'):eVfy(r)?'⚠ Please verify — this address may be wrong or unconfirmed':'Click to email '+String(r.company).replace(/"/g,'&quot;')}">${e}</a>${emailBadTag(r,e)}`).join('<br>');
       const ph=[r.tel,r.hp].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' / ');
       const rowBg=noq?'background:#fff5f5':qrc?'background:#fffbf0':inv?'background:#f0f6ff':'';
       const namColor=noq?'color:#a02020;font-weight:600':qrc?'color:#7a4f00;font-weight:600':inv?'color:#0c447c;font-weight:500':'font-weight:500';
@@ -2513,6 +2513,14 @@ function buildEmailAudit(){
     });
   });
   EMAIL_BAD=bad;EMAIL_BAD_N=cnt;
+}
+// The older "please verify" mark (r.vfy) is ignored when another card of the SAME company has exactly the same addresses without the mark
+// (e.g. the same company listed under two trades: one copy was confirmed, the other still carries the old mark)
+function eVfy(r){
+  if(!r.vfy)return false;
+  const norm=x=>String(x||'').toLowerCase().replace(/\s/g,'');
+  const sib=findSiblings(r.company,r.id).map(id=>records.find(x=>x.id===id)).filter(Boolean);
+  return !sib.some(x=>!x.vfy&&norm(x.email)===norm(r.email));
 }
 function emailBadWhy(r,e){const m=EMAIL_BAD[r.id];return (m&&m[String(e).toLowerCase()])||'';}
 function emailBadTag(r,e){const w=emailBadWhy(r,e);if(!w)return '';return `<span class="ebad" title="${String(w).replace(/"/g,'&quot;')} — click to remove it, or to confirm it is correct" onclick="event.stopPropagation();event.preventDefault();badChoice(${r.id},'${btoa(e)}')">⚠ wrong?</span>`;}
