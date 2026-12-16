@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-16c</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -2488,25 +2488,42 @@ function buildEmailAudit(){
     });
   });
   // which companies does each web name fit? (done once all companies are known)
-  domCos.forEach(v=>{comps.forEach(ci=>{if(eaFits(v.l,ci))v.hit.push(ci.name);});});
+  domCos.forEach(v=>{comps.forEach(ci=>{if(ci.norm.indexOf(v.l)>=0)v.hit.push(ci.name);});});
+  // Rules 2 and 3 only apply to a card that mixes addresses from different companies (e.g. PPI: jincheng.com.sg + precastconcrete.com.sg + a gmail).
+  // The card's "home" address group = the web name that fits the company's name, else the biggest group; the others are the doubtful ones.
+  // A card whose addresses all come from ONE web name is never marked (a group company or a sister company may legitimately share it).
+  const gk=e=>{const d=e.split('@')[1];return MAIL_FREE.test(d)?e:d;};
   records.forEach(r=>{
-    const ck=bcaNorm(r.company),mine=comps.get(ck);
-    eaSegs(r.email).forEach(sg=>{
-      const e=sg.toLowerCase();
-      if((r.eok||[]).indexOf(e)>=0)return; // you confirmed this address is correct
-      if(!EA_OK.test(sg)){add(r,e,'not a proper email address (stray characters) — edit or remove it');return;}
-      const other=byAddr.get(e);
-      if(other){let x='',xk='';other.forEach((nm,k2)=>{if(k2!==ck&&!x){x=nm;xk=k2;}});
-        if(x){const fr=!MAIL_FREE.test(e.split('@')[1]),l0=fr?e.split('@')[1].split('.')[0].replace(/[^a-z0-9]/g,''):e.split('@')[0].replace(/[^a-z0-9]+/g,' ').trim().split(' ')[0],gen=/^(info|sales|admin|enquiry|enquiries|tender|tenders|office|contact|support|qs|hello|account|accounts|contract|contracts)$/.test(l0),fm=!gen&&eaFits(l0,mine),fo=!gen&&eaFits(l0,comps.get(xk));
-          if(!(fm&&!fo)){add(r,e,'this address is also on the card of a different company: '+x);return;}} }
+    const ck=bcaNorm(r.company),mine=comps.get(ck),segs=eaSegs(r.email),ok=e=>(r.eok||[]).indexOf(e)>=0;
+    segs.forEach(sg=>{const e=sg.toLowerCase();if(!EA_OK.test(sg)&&!ok(e))add(r,e,'not a proper email address (stray characters) — edit or remove it');});
+    const grp=new Map();
+    segs.forEach(sg=>{if(!EA_OK.test(sg))return;const k=gk(sg.toLowerCase());grp.set(k,(grp.get(k)||0)+1);});
+    if(grp.size<2)return;
+    const home=new Set();
+    grp.forEach((c,k)=>{if(k.indexOf('@')<0&&eaFits(k.split('.')[0].replace(/[^a-z0-9]/g,''),mine))home.add(k);});
+    if(!home.size){let mx=0;grp.forEach(c=>{if(c>mx)mx=c;});const top=[];grp.forEach((c,k)=>{if(c===mx)top.push(k);});if(top.length!==1)return;home.add(top[0]);}
+    segs.forEach(sg=>{
+      if(!EA_OK.test(sg))return;const e=sg.toLowerCase();
+      if(ok(e)||home.has(gk(e)))return;
+      const other=byAddr.get(e);let x='';
+      if(other)other.forEach((nm,k2)=>{if(k2!==ck&&!x)x=nm;});
+      if(x){add(r,e,'this address is also on the card of a different company: '+x);return;}
       const d=e.split('@')[1],dc=domCos.get(d);
-      if(dc&&dc.hit.length&&!eaFits(dc.l,mine)){const o=dc.hit.filter(nm=>bcaNorm(nm)!==ck);if(o.length&&o.length===dc.hit.length)add(r,e,'“@'+d+'” looks like the address of '+o[0]+', not this company');}
+      if(dc&&dc.hit.length){const o=dc.hit.filter(nm=>bcaNorm(nm)!==ck);if(o.length&&o.length===dc.hit.length)add(r,e,'“@'+d+'” looks like the address of '+o[0]+', not '+String(r.company).split('(')[0].trim());}
     });
   });
   EMAIL_BAD=bad;EMAIL_BAD_N=cnt;
 }
 function emailBadWhy(r,e){const m=EMAIL_BAD[r.id];return (m&&m[String(e).toLowerCase()])||'';}
 function emailBadTag(r,e){const w=emailBadWhy(r,e);if(!w)return '';return `<span class="ebad" title="${String(w).replace(/"/g,'&quot;')} — click to remove it, or to confirm it is correct" onclick="event.stopPropagation();event.preventDefault();badChoice(${r.id},'${btoa(e)}')">⚠ wrong?</span>`;}
+// "Show card": closes the list and shows only that company (search box filled with its name, all trades)
+function badShowCard(id){
+  const r=records.find(x=>x.id===id);if(!r)return;
+  const o=document.getElementById('ebadOv');if(o)o.remove();
+  const q=document.getElementById('mq');if(q)q.value=r.company;
+  activeTrade='ALL';try{renderSB();}catch(e){}render();
+  try{window.scrollTo(0,0);}catch(e){}
+}
 function okBadEmail(id,b64){
   const r=records.find(x=>x.id===id);if(!r)return;const e=atob(b64).toLowerCase();
   r.eok=(r.eok||[]).filter(x=>x!==e).concat([e]);
@@ -2543,7 +2560,7 @@ function showEmailAudit(){
   records.forEach(r=>{const m=EMAIL_BAD[r.id];if(!m)return;Object.keys(m).forEach(e=>rows.push({r,e,w:m[e]}));});
   rows.sort((a,b)=>String(a.r.company).localeCompare(String(b.r.company)));
   ov.innerHTML='<div style="background:var(--sur,#fff);color:var(--tx,#222);border-radius:12px;max-width:760px;width:92%;max-height:84vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="display:flex;align-items:center;margin-bottom:6px"><div style="font-weight:800;font-size:15px;flex:1">⚠ Email addresses that look wrong ('+rows.length+')</div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove()">Close</button></div><div style="font-size:12px;color:var(--tx3,#777);margin-bottom:10px">Checked automatically every time the page opens. For each one choose: remove the address from the card, or “It is correct” — then it is never marked again.</div>'+
-    (rows.length?rows.map(x=>'<div style="border-top:1px solid var(--bdr,#ddd);padding:8px 0;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12.5px">'+mEsc(x.r.company)+' <span style="font-weight:500;color:var(--tx3,#777)">('+mEsc(x.r.trade)+')</span></div><div style="font-size:12.5px;color:#c0392b;font-weight:700;word-break:break-all">'+mEsc(x.e)+'</div><div style="font-size:11.5px;color:var(--tx2,#555)">'+mEsc(x.w)+'</div></div><button class="btn" onclick="document.getElementById(\'ebadOv\').remove();badChoice('+x.r.id+',\''+btoa(x.e)+'\')">Remove / It is correct</button></div>').join(''):'<div style="padding:12px 0">Nothing to check ✓</div>')+'</div>';
+    (rows.length?rows.map(x=>'<div style="border-top:1px solid var(--bdr,#ddd);padding:8px 0;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12.5px">'+mEsc(x.r.company)+' <span style="font-weight:500;color:var(--tx3,#777)">('+mEsc(x.r.trade)+')</span></div><div style="font-size:12.5px;color:#c0392b;font-weight:700;word-break:break-all">'+mEsc(x.e)+'</div><div style="font-size:11.5px;color:var(--tx2,#555)">'+mEsc(x.w)+'</div></div><div style="display:flex;flex-direction:column;gap:5px"><button class="btn" onclick="badShowCard('+x.r.id+')">Show card</button><button class="btn" onclick="document.getElementById(\'ebadOv\').remove();badChoice('+x.r.id+',\''+btoa(x.e)+'\')">Remove / It is correct</button></div></div>').join(''):'<div style="padding:12px 0">Nothing to check ✓</div>')+'</div>';
   ov.addEventListener('mousedown',e=>{if(e.target===ov)ov.remove();});
   document.body.appendChild(ov);
 }
