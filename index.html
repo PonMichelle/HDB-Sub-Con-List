@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21b</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21c</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -3133,7 +3133,7 @@ function showBatchModal(items,client){
   document.getElementById('tplSel').innerHTML=tplOptions();loadTplInto();
   const cl={gmail:'Gmail',gmailthread:'Gmail',yahoo:'Yahoo Mail',hotmail:'Outlook',system:'your mail app'}[client]||client;
   document.getElementById('batchTitle').textContent=(client==='gmailthread')?`Gmail drafts with your signature — ${items.length} draft${items.length>1?'s':''}`:`Send ${items.length} email${items.length>1?'s':''}`;
-  document.getElementById('batchSub').textContent=(client==='gmailthread')?'Each ✉ Open (or Open all) saves a Gmail DRAFT with your Gmail signature (the one set in Gmail Settings). If you already emailed that subcontractor about this project, it is a reply in that earlier thread (subject unchanged, earlier email quoted); if not, a new draft is made. An Addendum / Corrigendum template is always a NEW email with its own subject, never a reply. Nothing is sent — check each draft in Gmail and press Send.':(client==='system')?`Click each ✉ Open below — ${cl} opens one compose window per click. (One-click "Open all" isn't possible with a desktop mail app.)`:`Click each ✉ Open, or use "Open all" to open all in ${cl}.`;
+  document.getElementById('batchSub').textContent=(client==='gmailthread')?'Each ✉ Open (or Open all) saves a Gmail DRAFT with your Gmail signature (the one set in Gmail Settings). If you already emailed that subcontractor about this project, it is a reply in that earlier thread (subject unchanged, earlier email quoted); if not, a new draft is made. An Addendum / Corrigendum template keeps its own subject (e.g. “…Tender Addendum No.1…”) but is still linked to, and quotes, that earlier email. Nothing is sent — check each draft in Gmail and press Send.':(client==='system')?`Click each ✉ Open below — ${cl} opens one compose window per click. (One-click "Open all" isn't possible with a desktop mail app.)`:`Click each ✉ Open, or use "Open all" to open all in ${cl}.`;
   const oab=document.getElementById('openAllBtn');if(oab)oab.style.display=(client==='system')?'none':'';
   document.getElementById('batchList').innerHTML=items.map((it,i)=>`<div class="batchrow" id="brow${i}"><span class="bname" title="${(it.emails||'').replace(/"/g,'&quot;')}">${it.company}</span><button class="btn" style="padding:5px 9px;font-size:12px" onclick="copyOneBatch(${i})" title="Copy this email to paste into your mail">📋</button><button class="btn btn-open" onclick="openOneBatch(${i})">✉ Open</button></div>`).join('');
   loadFullTitle();loadDocLinks();loadAlwaysCc();loadAlwaysBcc();loadSignature();
@@ -4925,7 +4925,7 @@ async function gmailMakeDraft(it,tok){
   // An Addendum / Corrigendum email keeps ITS OWN subject ("…Tender Addendum No.1 - Lift Works"): it is a new email, not a reply inside the old
   // "Invitation to Quote" thread (a reply must keep the old subject, which hid the word Addendum and also stopped the Addendum tick from working)
   const isAdd=/\b(addendum|corrigendum)\b/i.test(tplSubj);
-  const th=isAdd?null:await gmailFindThread(it,tok);
+  const th=await gmailFindThread(it,tok); // an Addendum draft is still linked to (and quotes) the earlier email, but keeps its own subject
   const sig=await gmailSignature(tok); // the signature set in Gmail Settings (HTML, with its logo/formatting); '' if none
   let html='',inline=th&&th.inline;
   if(sig||(th&&th.qhtml)){
@@ -4936,11 +4936,15 @@ async function gmailMakeDraft(it,tok){
     html+='</body></html>';
   }
   const raw=mailBuildRaw({to:sp.to,cc:sp.cc,bcc:alwaysBccFor(sp),
-    subject:th?('Re: '+th.subject.replace(/^\s*((re|fw|fwd)\s*:\s*)+/i,'')):tplSubj,
+    subject:(th&&!isAdd)?('Re: '+th.subject.replace(/^\s*((re|fw|fwd)\s*:\s*)+/i,'')):tplSubj,
     body:th&&th.quote?body+'\n\n'+th.quote:body,
     html,inline,inReplyTo:th&&th.lastId,references:th&&th.refs});
   const msg={raw};if(th)msg.threadId=th.threadId;
-  const d=await gmailApi('drafts',tok,{message:msg});
+  let d;
+  try{d=await gmailApi('drafts',tok,{message:msg});}
+  catch(e){ // Gmail may refuse to file a message with a different subject inside an old thread: keep the quote + reply headers, drop only the thread id
+    if(th&&isAdd){delete msg.threadId;d=await gmailApi('drafts',tok,{message:msg});}else throw e;
+  }
   return {kind:th?'reply':'new',addendum:isAdd,id:d.message&&d.message.id,bad:badAddr};
 }
 function gmailDraftUrl(id){
@@ -4956,7 +4960,7 @@ async function draftOneBatch(i,tab){
     const tok=await gmailToken(true,true);
     const r=await gmailMakeDraft(it,tok);
     if(row){row.classList.add('bdone');row.classList.remove('bblocked');}
-    batchNote(row,(r.kind==='reply'?'↩ draft saved as reply in earlier thread':r.addendum?'draft saved as a NEW email with the Addendum subject':'draft saved (no earlier email found — new email)')+(r.bad&&r.bad.length?' — ⚠ left out invalid address: '+r.bad.join(' ; '):''));
+    batchNote(row,(r.kind==='reply'?(r.addendum?'↩ draft saved with the Addendum subject, linked to the earlier email (quoted below your text)':'↩ draft saved as reply in earlier thread'):'draft saved (no earlier email found — new email)')+(r.bad&&r.bad.length?' — ⚠ left out invalid address: '+r.bad.join(' ; '):''));
     if(tab){try{tab.location.href=gmailDraftUrl(r.id);}catch(e){}}
     return r;
   }catch(e){
