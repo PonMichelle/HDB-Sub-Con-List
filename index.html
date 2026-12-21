@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21d</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21e</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4849,8 +4849,15 @@ function mailPickThread(cands,trade,siblings){
 }
 async function gmailFindThread(it,tok){
   const ems=mailEmails(it.emails);if(!ems.length||!currentProject)return null;
-  const q='in:sent to:('+ems.join(' OR ')+') subject:("'+String(currentProject.name).replace(/["\\]/g,' ')+'")';
-  const j=await gmailApi('messages?maxResults=10&q='+encodeURIComponent(q),tok);
+  const pn=String(currentProject.name).replace(/["\\]/g,' '),subjQ=' subject:("'+pn+'")';
+  // 1) sent to (or copied to) one of the card's addresses; 2) if nothing, sent to anyone at the same company web address (an earlier email may have gone to a colleague)
+  let j=await gmailApi('messages?maxResults=10&q='+encodeURIComponent('in:sent (to:('+ems.join(' OR ')+') OR cc:('+ems.join(' OR ')+'))'+subjQ),tok);
+  let viaDomain=false;
+  if(!(j.messages||[]).length){
+    const doms=[];ems.forEach(e=>{const d=e.split('@')[1];if(d&&!MAIL_FREE.test(d)&&doms.indexOf(d)<0)doms.push(d);});
+    if(doms.length){j=await gmailApi('messages?maxResults=10&q='+encodeURIComponent('in:sent (to:('+doms.map(d=>'@'+d).join(' OR ')+') OR cc:('+doms.map(d=>'@'+d).join(' OR ')+'))'+subjQ),tok);viaDomain=true;}
+  }
+  if(!(j.messages||[]).length){it.noThreadWhy='no sent email to '+ems.slice(0,3).join(', ')+(ems.length>3?' …':'')+' with “'+pn+'” in the subject was found in your Gmail (sent from another mailbox / Outlook, or to a different address?)';return null;}
   const seen=new Set(),uniqMsgs=(j.messages||[]).filter(x=>{if(seen.has(x.threadId))return false;seen.add(x.threadId);return true;});
   // the subjects are fetched together (not one after another) — keeps newest-first order
   const cands=await Promise.all(uniqMsgs.map(async x=>{
@@ -4859,7 +4866,8 @@ async function gmailFindThread(it,tok){
     return {threadId:x.threadId,subject:sh?sh.value:''};
   }));
   const sib=records.filter(r=>mailEmails(r.email).some(e=>ems.indexOf(e)>=0)).length;
-  const pick=mailPickThread(cands,it.trade,sib);if(!pick)return null;
+  const pick=mailPickThread(cands,it.trade,sib);
+  if(!pick){it.noThreadWhy='this address is under '+sib+' trades and none of the earlier emails names “'+(it.trade||'')+'” in its subject';return null;}
   const t=await gmailApi('threads/'+pick.threadId+'?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject',tok);
   // only real, sent mail counts as "the earlier email": drafts we saved ourselves earlier (and anything in Bin/Spam) are ignored — otherwise a new draft quotes and replies to an old draft
   const msgs=(t.messages||[]).filter(m=>!(m.labelIds||[]).some(l=>l==='DRAFT'||l==='TRASH'||l==='SPAM'));if(!msgs.length)return null;
@@ -4947,7 +4955,7 @@ async function gmailMakeDraft(it,tok){
   catch(e){ // Gmail may refuse to file a message with a different subject inside an old thread: keep the quote + reply headers, drop only the thread id
     if(th&&isAdd){delete msg.threadId;d=await gmailApi('drafts',tok,{message:msg});}else throw e;
   }
-  return {kind:th?'reply':'new',addendum:isAdd,id:d.message&&d.message.id,bad:badAddr};
+  return {kind:th?'reply':'new',addendum:isAdd,why:th?'':(it.noThreadWhy||''),id:d.message&&d.message.id,bad:badAddr};
 }
 function gmailDraftUrl(id){
   let me='';try{me=firebase.auth().currentUser.email||'';}catch(e){}
@@ -4962,7 +4970,7 @@ async function draftOneBatch(i,tab){
     const tok=await gmailToken(true,true);
     const r=await gmailMakeDraft(it,tok);
     if(row){row.classList.add('bdone');row.classList.remove('bblocked');}
-    batchNote(row,(r.kind==='reply'?(r.addendum?'draft saved with the Addendum subject; the earlier email is quoted below your text':'↩ draft saved as reply in earlier thread'):'draft saved (no earlier email found — new email)')+(r.bad&&r.bad.length?' — ⚠ left out invalid address: '+r.bad.join(' ; '):''));
+    batchNote(row,(r.kind==='reply'?(r.addendum?'draft saved with the Addendum subject; the earlier email is quoted below your text':'↩ draft saved as reply in earlier thread'):'draft saved — NO earlier email found'+(r.why?': '+r.why:'')+' — so nothing is quoted')+(r.bad&&r.bad.length?' — ⚠ left out invalid address: '+r.bad.join(' ; '):''));
     if(tab){try{tab.location.href=gmailDraftUrl(r.id);}catch(e){}}
     return r;
   }catch(e){
