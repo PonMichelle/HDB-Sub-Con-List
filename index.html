@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21f</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21g</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4858,11 +4858,11 @@ async function gmailFindThread(it,tok){
   const ems=mailEmails(it.emails);if(!ems.length||!currentProject)return null;
   const pn=String(currentProject.name).replace(/["\\]/g,' '),subjQ=' subject:("'+pn+'")';
   // 1) sent to (or copied to) one of the card's addresses; 2) if nothing, sent to anyone at the same company web address (an earlier email may have gone to a colleague)
-  let j=await gmailApi('messages?maxResults=10&q='+encodeURIComponent('in:sent (to:('+ems.join(' OR ')+') OR cc:('+ems.join(' OR ')+'))'+subjQ),tok);
+  let j=await gmailApi('messages?maxResults=10&q='+encodeURIComponent('in:sent (to:('+ems.join(' OR ')+') OR cc:('+ems.join(' OR ')+') OR bcc:('+ems.join(' OR ')+'))'+subjQ),tok);
   let viaDomain=false;
   if(!(j.messages||[]).length){
     const doms=[];ems.forEach(e=>{const d=e.split('@')[1];if(d&&!MAIL_FREE.test(d)&&doms.indexOf(d)<0)doms.push(d);});
-    if(doms.length){j=await gmailApi('messages?maxResults=10&q='+encodeURIComponent('in:sent (to:('+doms.map(d=>'@'+d).join(' OR ')+') OR cc:('+doms.map(d=>'@'+d).join(' OR ')+'))'+subjQ),tok);viaDomain=true;}
+    if(doms.length){j=await gmailApi('messages?maxResults=10&q='+encodeURIComponent('in:sent (to:('+doms.map(d=>'@'+d).join(' OR ')+') OR cc:('+doms.map(d=>'@'+d).join(' OR ')+') OR bcc:('+doms.map(d=>'@'+d).join(' OR ')+'))'+subjQ),tok);viaDomain=true;}
   }
   if(!(j.messages||[]).length){it.noThreadWhy='no sent email to '+ems.slice(0,3).join(', ')+(ems.length>3?' …':'')+' with “'+pn+'” in the subject was found in your Gmail (sent from another mailbox / Outlook, or to a different address?)';return null;}
   const seen=new Set(),uniqMsgs=(j.messages||[]).filter(x=>{if(seen.has(x.threadId))return false;seen.add(x.threadId);return true;});
