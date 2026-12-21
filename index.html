@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21a</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21b</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4861,7 +4861,8 @@ async function gmailFindThread(it,tok){
   const sib=records.filter(r=>mailEmails(r.email).some(e=>ems.indexOf(e)>=0)).length;
   const pick=mailPickThread(cands,it.trade,sib);if(!pick)return null;
   const t=await gmailApi('threads/'+pick.threadId+'?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject',tok);
-  const msgs=t.messages||[];if(!msgs.length)return null;
+  // only real, sent mail counts as "the earlier email": drafts we saved ourselves earlier (and anything in Bin/Spam) are ignored — otherwise a new draft quotes and replies to an old draft
+  const msgs=(t.messages||[]).filter(m=>!(m.labelIds||[]).some(l=>l==='DRAFT'||l==='TRASH'||l==='SPAM'));if(!msgs.length)return null;
   const hv=(m,n)=>{const h=((m.payload&&m.payload.headers)||[]).find(x=>x.name.toLowerCase()===n);return h?h.value:'';};
   const last=msgs[msgs.length-1];
   // the earlier email, so it can be quoted under the new text (Gmail's API does not add the quote by itself)
