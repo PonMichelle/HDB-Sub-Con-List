@@ -1118,7 +1118,7 @@ html.toon .proj-screen{backdrop-filter:none}
       </button>
       <div class="syncrow" style="margin-top:6px"><div class="sdot" id="sdot"></div><span class="stxt" id="stxt">Loading...</span></div>
       <div class="sbcnt" id="sbcnt"></div>
-      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21e</div>
+      <div class="sbver" id="sbver" title="Code build date — if this doesn't match what you just uploaded, the live site is showing a cached/old version">Build 2026-12-21f</div>
     </div>
     <div class="tsw"><input type="text" id="tq" placeholder="Filter trades..." oninput="filterTrades()" /></div>
     <div class="tlist" id="tlist"></div>
@@ -4845,6 +4845,13 @@ function mailPickThread(cands,trade,siblings){
   if(!cands||!cands.length)return null;
   const t=mailNorm(trade);
   if(t){const m=cands.filter(c=>mailNorm(c.subject).indexOf(t)>=0);if(m.length)return m[0];}
+  // the card's trade wording may differ from the subject (card: "Lift" / "Lifts & Escalators", subject: "…Lift Works"): the thread whose subject shares the most real words with the trade wins, if one clearly does
+  if(t&&cands.length){
+    const GEN=/^(works?|systems?|services?|service|supply|supplier|installation|and|the|for|of|project|projects|tender|quote|quotation|invitation|enquiry|general|specialist|pte|ltd)$/;
+    const w=t.split(' ').filter(x=>x.length>=3&&!GEN.test(x));
+    if(w.length){const sc=cands.map(c=>{const pad=' '+mailNorm(c.subject)+' ';return w.filter(x=>pad.indexOf(' '+x)>=0).length;}),mx=Math.max.apply(null,sc);
+      if(mx>=1&&sc.filter(x=>x===mx).length===1)return cands[sc.indexOf(mx)];}
+  }
   return siblings<=1?cands[0]:null; // several trades and the subject doesn't say which: don't guess
 }
 async function gmailFindThread(it,tok){
